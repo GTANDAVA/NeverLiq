@@ -1,0 +1,126 @@
+# NeverLiq — Architecture (draft v0.1)
+
+> Liquidation protection for Stellar loans: rescuers bid to save your position,
+> you never pay more than a liquidation.
+
+## 1. The problem
+
+On a lending protocol, when the value of your collateral falls too close to your
+debt, your position is **liquidated**: a liquidator repays part of your debt and
+takes a slice of your collateral **at a discount**. That discount is your loss.
+
+NeverLiq steps in **before** that point. It repays a small part of the debt
+while the position is still healthy enough, takes back only the matching
+collateral plus a **rescue fee that is always lower than the liquidation
+penalty**, and leaves the position safe again.
+
+## 2. The key constraint (why a "Shield account" is needed)
+
+Blend v2 `pool.submit(from, spender, to, requests)` calls `from.require_auth()`
+whenever someone else touches `from`'s position. Nobody can repay a borrower's
+debt on Blend without the borrower's authorization.
+
+So the position is opened **through a NeverLiq Shield account**: a small
+contract owned by the user. The Shield account is the Blend `from`. It obeys two
+parties only:
+
+- **the owner** (the user, via passkey smart wallet or Freighter): full control;
+- **the NeverLiq rescue engine**: one narrow right, `rescue()`, allowed only when
+  the position is at risk, and capped.
+
+EquitX works the same way (`repay_debt(lender, …)` needs the lender), so the
+same Shield account pattern covers it.
+
+## 3. Building blocks
+
+```mermaid
+flowchart LR
+    U[User<br/>passkey wallet] -->|owns| S[Shield account<br/>1 per position]
+    S -->|borrows / repays| A1[Blend adapter]
+    S -->|mints / repays| A2[EquitX adapter]
+    A1 --> B[(Blend pool)]
+    A2 --> E[(EquitX xAsset)]
+    O[Reflector oracle] -->|prices| R
+    R[Rescue engine<br/>reverse Dutch auction] -->|rescue| S
+    X[Outside rescuers] -->|accept offer| R
+    V[Rescue Vault<br/>USDC from depositors] -->|default rescuer| R
+    D[Depositors] -->|USDC in, shares out| V
+```
+
+| Block | Role | Analogy |
+|---|---|---|
+| Shield account | Holds the user's position on the lending protocol | The car, registered in your name, with a spare key left at the garage |
+| Rescue engine | Detects risk, runs the auction, executes the rescue | The garage that comes to fix the car before it breaks down |
+| Rescue Vault | Pooled USDC that always bids, earns the rescue fees | The neighbourhood fire fund |
+| Adapters | Translate "repay X, withdraw Y" for each protocol | Universal charger plugs |
+| Reflector | Prices of XLM, BTC, USTRY… | The thermometer |
+
+## 4. Rescue flow
+
+1. **Watch** — anyone (a bot, a rescuer, the UI) calls `engine.check(position)`.
+   The engine reads the health factor through the adapter (prices from the
+   protocol's oracle / Reflector).
+2. **Open** — if `health < trigger` (e.g. 1.10, liquidation is at 1.00), the
+   engine opens a **reverse Dutch auction**: the rescue fee starts at **0 %** and
+   rises a little every ledger, up to a **cap** set **below** the protocol's
+   liquidation penalty.
+3. **Accept** — the first rescuer to accept the current fee wins. That is the
+   lowest fee anyone was willing to take, so the borrower pays the fair price.
+   The **Rescue Vault** is always in the auction at its own minimum fee, so
+   there is always a winner.
+4. **Execute** — in one transaction:
+   - the rescuer sends `X` USDC;
+   - the Shield account repays `X` of debt;
+   - the Shield account withdraws collateral worth `X × (1 + fee)` to the rescuer;
+   - the engine checks that health is now `≥ target` (e.g. 1.25), otherwise the
+     whole transaction is reverted.
+5. **Settle** — the vault (if it was the rescuer) books the collateral it
+   received; depositors' shares now include the fee earned.
+
+Guarantee written in the contract: `fee ≤ cap < liquidation penalty`. The
+borrower **never pays more than a liquidation**.
+
+## 5. Rescue Vault
+
+- `deposit(usdc)` → mints vault shares; `withdraw(shares)` → burns them.
+- Only the rescue engine can draw from it, and only inside a rescue that ends
+  with a healthy position.
+- Risk limits: max share of the vault per position, only positions above a
+  minimum health (no catching falling knives).
+- Yield comes **only** from rescue fees. No token, no emissions.
+
+## 6. Demo scope (testnet)
+
+| Pool | Protocol | Collateral → Debt | Status |
+|---|---|---|---|
+| A | Blend (own testnet pool) | XLM → USDC | core |
+| B | Blend (own testnet pool) | USTRY (test token) → USDC | core |
+| C | EquitX (redeployed on testnet) | XLM → xBTC | stretch |
+
+A price feed we control on testnet lets us drop the price live and show the
+rescue happening before the liquidation.
+
+## 7. Ecosystem tools (hackathon bonus)
+
+- **Reflector** — prices (must-have).
+- **Passkey Kit / Smart Wallets** — seedless onboarding; the passkey owns the
+  Shield account (must-have).
+- **Trustless Work** — escrow for outside rescuers' bids (optional).
+
+## 8. Build order
+
+1. Shield account + Blend adapter, unit tests with a Blend test fixture.
+2. Rescue engine (reverse Dutch auction, health checks).
+3. Rescue Vault.
+4. Testnet deploy: pools A and B, price drop script, end-to-end rescue.
+5. Reflector wiring, passkey front end.
+6. EquitX adapter (pool C).
+7. Trustless Work (optional).
+
+## 9. Open questions
+
+- Exact Blend liquidation penalty to use as the cap: read from the pool's
+  auction parameters on testnet.
+- Vault receives collateral (XLM, USTRY…): keep it, or swap to USDC right away?
+  First version keeps it.
+- Who calls `check()` in the demo: a small script acting as keeper.
