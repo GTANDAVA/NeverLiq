@@ -18,10 +18,9 @@ mod external;
 
 use external::{Asset, EngineClient, OracleClient, Quote, ShieldClient};
 use soroban_sdk::{
-    auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contracterror, contractevent, contractimpl, contracttype,
     token::TokenClient,
-    vec, Address, Env, IntoVal, Symbol, Vec,
+    vec, Address, Env, Vec,
 };
 
 const S7: i128 = 1_0000000;
@@ -220,30 +219,12 @@ impl Vault {
             return Err(Error::TooLarge);
         }
 
-        // The engine calls the Shield, which asks for the vault's signature
-        // (as rescuer) and pulls the vault's USDC: authorize exactly that.
-        env.authorize_as_current_contract(vec![
-            &env,
-            InvokerContractAuthEntry::Contract(SubContractInvocation {
-                context: ContractContext {
-                    contract: shield.clone(),
-                    fn_name: Symbol::new(&env, "rescue"),
-                    args: (me.clone(), q.debt_repaid, q.collateral_out).into_val(&env),
-                },
-                sub_invocations: vec![
-                    &env,
-                    InvokerContractAuthEntry::Contract(SubContractInvocation {
-                        context: ContractContext {
-                            contract: usdc.clone(),
-                            fn_name: Symbol::new(&env, "transfer"),
-                            args: (me.clone(), shield.clone(), q.debt_repaid).into_val(&env),
-                        },
-                        sub_invocations: vec![&env],
-                    }),
-                ],
-            }),
-        ]);
+        // Let the engine pull exactly this rescue's USDC, for this call only.
+        let token = TokenClient::new(&env, &usdc);
+        let seq = env.ledger().sequence();
+        token.approve(&me, &engine, &q.debt_repaid, &(seq + 1));
         let done = eng.accept(&shield, &me, &q.fee);
+        token.approve(&me, &engine, &0, &seq);
 
         remember_collateral(&env, &cfg.collateral);
         VaultRescue {

@@ -75,9 +75,10 @@ fn rescue_after_a_price_drop() {
     // XLM falls from $0.25 to $0.19.
     w.b.feed.set_price(&w.b.xlm, &0_1900000);
 
+    // The engine has already moved the rescuer's 300 USDC onto the Shield.
     // 300 USDC repaid, 300 * 1.03 / 0.19 = 1,626.3157894 XLM out.
     let rescuer = Address::generate(&w.b.env);
-    w.b.mint(&w.b.usdc, &rescuer, 300 * ONE);
+    w.b.mint(&w.b.usdc, &w.shield.address, 300 * ONE);
     let debt_before = debt_of(&w);
     let coll_before = collateral_of(&w);
     let collateral_out = 1_626_3157894;
@@ -86,7 +87,6 @@ fn rescue_after_a_price_drop() {
 
     let signers: std::vec::Vec<Address> = w.b.env.auths().iter().map(|a| a.0.clone()).collect();
     assert!(signers.contains(&w.engine));
-    assert!(signers.contains(&rescuer));
     assert!(!signers.contains(&w.owner));
 
     assert!(debt_of(&w) < debt_before);
@@ -102,10 +102,24 @@ fn blend_refuses_a_rescue_that_takes_too_much_collateral() {
     w.b.feed.set_price(&w.b.xlm, &0_1900000);
 
     let rescuer = Address::generate(&w.b.env);
-    w.b.mint(&w.b.usdc, &rescuer, 100 * ONE);
+    w.b.mint(&w.b.usdc, &w.shield.address, 100 * ONE);
     let res = w.shield.try_rescue(&rescuer, &(100 * ONE), &(5_000 * ONE));
     assert!(res.is_err());
-    assert_eq!(TokenClient::new(&w.b.env, &w.b.usdc).balance(&rescuer), 100 * ONE);
+    // Everything reverted: the USDC is still there, no collateral went out.
+    let usdc = TokenClient::new(&w.b.env, &w.b.usdc);
+    assert_eq!(usdc.balance(&w.shield.address), 100 * ONE);
+    assert_eq!(TokenClient::new(&w.b.env, &w.b.xlm).balance(&rescuer), 0);
+}
+
+#[test]
+fn rescue_needs_the_money_on_the_shield() {
+    let w = setup();
+    open_position(&w);
+    let rescuer = Address::generate(&w.b.env);
+    assert_eq!(
+        w.shield.try_rescue(&rescuer, &(100 * ONE), &(10 * ONE)),
+        Err(Ok(Error::NotFunded))
+    );
 }
 
 #[test]

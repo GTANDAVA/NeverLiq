@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# NeverLiq demo on testnet: crash the collateral price, then watch the rescue.
+#
+#   bash scripts/demo-crash.sh A      # pool A: XLM collateral
+#   bash scripts/demo-crash.sh B      # pool B: CETES collateral
+#   RESCUER=vault|outside  (default vault: the Rescue Vault steps in at its 1 % minimum)
+#
+# Steps: price −24 % → health under 1.10 → auction opens (fee 0 %, +0.05 % per
+# ledger) → rescue → health back to 1.25.
+
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source deployments/testnet.env
+NET="--network testnet"
+ADMIN_ID=${ADMIN_ID:-greg}
+LENDER_ID=${LENDER_ID:-arbitre}
+RESCUER=${RESCUER:-vault}
+
+case "${1:-A}" in
+  A) SHIELD=$SHIELD_A; COLL=$XLM;   NAME="XLM" ;;
+  B) SHIELD=$SHIELD_B; COLL=$CETES; NAME="CETES" ;;
+  *) echo "usage: $0 A|B"; exit 1 ;;
+esac
+
+view() { stellar contract invoke --id "$1" --source-account "$ADMIN_ID" $NET --send no -- "${@:2}" 2>/dev/null; }
+send() { local src=$1; shift; stellar contract invoke --id "$1" --source-account "$src" $NET --send yes -- "${@:2}" 2>/dev/null; }
+field() { grep -oE "\"$1\":\"?-?[0-9]+" | grep -oE -- '-?[0-9]+$'; }
+fmt() { awk -v v="$1" 'BEGIN { printf "%.4f", v / 10000000 }'; }
+
+echo "== Shield $1 ($NAME collateral)"
+H=$(view "$ENGINE" health --shield "$SHIELD")
+echo "Health now: $(fmt "$(echo "$H" | field hf)")"
+
+P=$(view "$FEED" lastprice --asset "{\"Stellar\":\"$COLL\"}" | field price)
+NEWP=$((P * 76 / 100))
+echo "$NAME price: \$$(fmt "$P") -> \$$(fmt "$NEWP")  (-24 %)"
+send "$ADMIN_ID" "$FEED" set_price --asset "$COLL" --price "$NEWP" >/dev/null
+H=$(view "$ENGINE" health --shield "$SHIELD")
+echo "Health after the drop: $(fmt "$(echo "$H" | field hf)")  (liquidation at 1.0000, rescue below 1.1000)"
+
+echo "== Opening the rescue auction"
+send "$LENDER_ID" "$ENGINE" open --shield "$SHIELD" >/dev/null
+TARGET_FEE=100000   # 1 %: the vault's minimum
+while true; do
+  Q=$(view "$ENGINE" quote --shield "$SHIELD")
+  FEE=$(echo "$Q" | field fee)
+  echo "   fee now $(fmt $((FEE * 100)))%   (cap $(fmt $(( $(echo "$Q" | field fee_cap) * 100 )))%)"
+  [ "$FEE" -ge "$TARGET_FEE" ] && break
+  sleep 10
+done
+
+echo "== Rescue by: $RESCUER"
+if [ "$RESCUER" = "vault" ]; then
+  R=$(send "$LENDER_ID" "$VAULT" rescue --shield "$SHIELD")
+else
+  # One-time step for an outside rescuer: allow the engine to pull up to 1,000 USDC.
+  SEQ=$(curl -s https://horizon-testnet.stellar.org/ | grep -oE '"history_latest_ledger": *[0-9]+' | grep -oE '[0-9]+$')
+  send "$LENDER_ID" "$USDC" approve --from "$LENDER" --spender "$ENGINE" \
+    --amount 10000000000 --live_until_ledger $((SEQ + 100000)) >/dev/null
+  R=$(send "$LENDER_ID" "$ENGINE" accept --shield "$SHIELD" --rescuer "$LENDER" --max_fee "$((FEE + 10000))")  # 0.1 % margin: the fee keeps rising while the tx is sent
+fi
+echo "   debt repaid:     $(fmt "$(echo "$R" | field debt_repaid)") USDC"
+echo "   collateral out:  $(fmt "$(echo "$R" | field collateral_out)") $NAME"
+echo "   fee:             $(fmt $(( $(echo "$R" | field fee) * 100 )))%"
+H=$(view "$ENGINE" health --shield "$SHIELD")
+echo "Health after the rescue: $(fmt "$(echo "$H" | field hf)")"
+echo "Vault value: $(fmt "$(view "$VAULT" total_value | tr -d '"')") USDC"

@@ -102,6 +102,7 @@ fn rescue_brings_health_back_to_target() {
     advance(&w, 40); // fee 2 %
     let rescuer = Address::generate(&w.b.env);
     w.b.mint(&w.b.usdc, &rescuer, 1_000 * ONE);
+    approve_engine(&w, &rescuer);
     let q = w.engine.accept(&w.shield.address, &rescuer, &0_0200000);
     assert_eq!(q.fee, 0_0200000);
 
@@ -145,6 +146,7 @@ fn rescuer_protected_against_fee_moving() {
     advance(&w, 40); // fee 2 %
     let rescuer = Address::generate(&w.b.env);
     w.b.mint(&w.b.usdc, &rescuer, 1_000 * ONE);
+    approve_engine(&w, &rescuer);
     assert_eq!(
         w.engine.try_accept(&w.shield.address, &rescuer, &0_0100000),
         Err(Ok(Error::FeeTooHigh))
@@ -170,4 +172,20 @@ fn bad_settings_refused() {
     let mut s = default_settings();
     s.target_hf = 1_0500000; // below trigger
     assert_eq!(w.engine.try_set_settings(&s), Err(Ok(Error::BadSettings)));
+}
+
+/// One-time step for an outside rescuer: allow the engine to pull USDC.
+fn approve_engine(w: &World, rescuer: &Address) {
+    let expiry = w.b.env.ledger().sequence() + 100_000;
+    TokenClient::new(&w.b.env, &w.b.usdc).approve(rescuer, &w.engine.address, &(1_000 * ONE), &expiry);
+}
+
+#[test]
+fn rescuer_without_allowance_cannot_rescue() {
+    let w = setup();
+    w.b.feed.set_price(&w.b.xlm, &0_1900000);
+    w.engine.open(&w.shield.address);
+    let rescuer = Address::generate(&w.b.env);
+    w.b.mint(&w.b.usdc, &rescuer, 1_000 * ONE);
+    assert!(w.engine.try_accept(&w.shield.address, &rescuer, &0_0500000).is_err());
 }

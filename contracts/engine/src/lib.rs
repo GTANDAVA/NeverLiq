@@ -17,7 +17,8 @@ mod external;
 
 use external::{Asset, OracleClient, PoolClient, Reserve, ShieldClient};
 use soroban_sdk::{
-    contract, contracterror, contractevent, contractimpl, contracttype, Address, Env,
+    contract, contracterror, contractevent, contractimpl, contracttype, token::TokenClient,
+    Address, Env,
 };
 
 const S7: i128 = 1_0000000;
@@ -186,10 +187,20 @@ impl Engine {
         if q.fee > max_fee {
             return Err(Error::FeeTooHigh);
         }
+        // The rescuer signs only (shield, rescuer, max_fee): amounts move with
+        // every ledger, so the payment goes through an allowance the rescuer
+        // gave the engine beforehand (`approve`), capped by the rescuer.
         let sh = ShieldClient::new(&env, &shield);
+        let cfg = sh.config();
+        TokenClient::new(&env, &cfg.debt).transfer_from(
+            &env.current_contract_address(),
+            &rescuer,
+            &shield,
+            &q.debt_repaid,
+        );
         sh.rescue(&rescuer, &q.debt_repaid, &q.collateral_out);
 
-        let after = health(&env, &sh.config().pool, &shield)?;
+        let after = health(&env, &cfg.pool, &shield)?;
         if after.hf < s.trigger_hf {
             return Err(Error::RescueTooSmall);
         }

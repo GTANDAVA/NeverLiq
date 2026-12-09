@@ -48,6 +48,7 @@ enum DataKey {
 #[repr(u32)]
 pub enum Error {
     InvalidAmount = 1,
+    NotFunded = 2,
 }
 
 #[contractevent]
@@ -157,12 +158,13 @@ impl Shield {
 
     // ----- engine -----
 
-    /// Rescue: `rescuer` pays `debt_repaid` of the debt and receives
+    /// Rescue: `debt_repaid` of the debt is repaid and `rescuer` receives
     /// `collateral_out` of collateral, in one transaction.
     ///
-    /// Only the engine may call it; the engine decides the amounts (price, fee
-    /// cap, target health). Blend rejects the whole call if the withdrawal
-    /// would push the position under its liquidation line.
+    /// Only the engine may call it. The engine has already moved the rescuer's
+    /// `debt_repaid` onto this Shield and decided the amounts (fee cap, target
+    /// health). Blend rejects the whole call if the withdrawal would push the
+    /// position under its liquidation line.
     pub fn rescue(
         env: Env,
         rescuer: Address,
@@ -173,10 +175,10 @@ impl Shield {
         positive(collateral_out)?;
         let cfg = load(&env);
         cfg.engine.require_auth();
-        // The rescuer signs this rescue (and the payment inside it).
-        rescuer.require_auth();
         let me = env.current_contract_address();
-        TokenClient::new(&env, &cfg.debt).transfer(&rescuer, &me, &debt_repaid);
+        if TokenClient::new(&env, &cfg.debt).balance(&me) < debt_repaid {
+            return Err(Error::NotFunded);
+        }
         let req = vec![
             &env,
             request(&cfg.debt, debt_repaid, REPAY),

@@ -117,6 +117,12 @@ rescue happening before the liquidation.
 6. EquitX adapter (pool C).
 7. Trustless Work (optional).
 
+## 8b. Later improvements
+
+- Rescue Vault: right after each rescue, swap the collateral it received
+  (XLM, CETES…) back to USDC on a Stellar DEX (e.g. Soroswap), so depositors
+  are not exposed to the collateral price after the rescue.
+
 ## 9. Open questions
 
 - Exact Blend liquidation penalty to use as the cap: read from the pool's
@@ -144,3 +150,15 @@ rescue happening before the liquidation.
   the position is not already liquidatable, and the rescue uses at most
   `max_share` of its USDC. It authorizes exactly the Shield call and the USDC
   transfer (`authorize_as_current_contract`). Yield = rescue fees only.
+- **Block 4 done**: live on Stellar testnet with the real Blend v2 contracts.
+  `scripts/deploy-testnet.sh` deploys test tokens, Blend core, the demo price
+  feed, pools A (XLM→USDC) and B (CETES→USDC), the engine, the vault and two
+  Shield accounts with open loans. `scripts/demo-crash.sh A|B` drops the
+  collateral price by 24 % and runs the rescue (vault or outside rescuer).
+  Outside rescuers sign only `accept(shield, rescuer, max_fee)`: amounts move
+  every ledger, so the engine pulls the USDC through an allowance the rescuer
+  gave it once (`approve`). Addresses: `deployments/testnet.env`.
+  - Engine: [CCRQ4FWOQUUTEI4CUGBMMXZVUHJ4T5B5KZALT5DHM3CTHD32DCIRUXM7](https://stellar.expert/explorer/testnet/contract/CCRQ4FWOQUUTEI4CUGBMMXZVUHJ4T5B5KZALT5DHM3CTHD32DCIRUXM7)
+  - Vault: [CCKRYGBWUOBHRF2OR5HHCZFITUFPXFS4PTHJSOHFBTI7V2IP2XBF5T5R](https://stellar.expert/explorer/testnet/contract/CCKRYGBWUOBHRF2OR5HHCZFITUFPXFS4PTHJSOHFBTI7V2IP2XBF5T5R)
+  - Pool A: [CAAASXYI3MRR45EMJ3NADT6V33U4PKZMYNHVP34XYDWEYQAWN7XA4GAK](https://stellar.expert/explorer/testnet/contract/CAAASXYI3MRR45EMJ3NADT6V33U4PKZMYNHVP34XYDWEYQAWN7XA4GAK)
+  - Pool B: [CDMFNYTJZFTXB7W5VGO5BRVY27WWHOY6P7GCSTS6VW3ZPKS6B7ZA6A67](https://stellar.expert/explorer/testnet/contract/CDMFNYTJZFTXB7W5VGO5BRVY27WWHOY6P7GCSTS6VW3ZPKS6B7ZA6A67)
