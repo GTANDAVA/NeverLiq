@@ -57,7 +57,7 @@ fn advance(w: &World, ledgers: u32) {
     w.b.env.ledger().with_mut(|l| l.sequence_number += ledgers);
 }
 
-fn near(a: i128, b: i128, tolerance: i128) -> bool {
+fn close_to(a: i128, b: i128, tolerance: i128) -> bool {
     (a - b).abs() <= tolerance
 }
 
@@ -66,9 +66,9 @@ fn health_matches_blend_math() {
     let w = setup();
     let h = w.engine.health(&w.shield.address);
     // (2,500 × 0.75) ÷ (1,000 ÷ 0.75) = 1.40625
-    assert!(near(h.hf, 1_4062500, 100), "hf = {}", h.hf);
+    assert!(close_to(h.hf, 1_4062500, 100), "hf = {}", h.hf);
     // Blend v2 liquidation premium: (1 − 0.75 × 0.75) ÷ 2 = 21.875 %
-    assert!(near(h.liq_premium, 0_2187500, 10), "premium = {}", h.liq_premium);
+    assert!(close_to(h.liq_premium, 0_2187500, 10), "premium = {}", h.liq_premium);
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn rescue_brings_health_back_to_target() {
 
     let after = w.engine.health(&w.shield.address);
     std::println!("before hf={} | fee={} repaid={} out={} | after hf={}", before.hf, q.fee, q.debt_repaid, q.collateral_out, after.hf);
-    assert!(near(after.hf, 1_2500000, 0_0010000), "hf after = {}", after.hf);
+    assert!(close_to(after.hf, 1_2500000, 0_0010000), "hf after = {}", after.hf);
     assert_eq!(w.engine.auction(&w.shield.address), None);
 
     // The rescuer paid `debt_repaid` USDC and got `collateral_out` XLM.
@@ -134,7 +134,7 @@ fn fee_cap_is_always_below_the_platform_liquidation_premium() {
     let h = w.engine.health(&w.shield.address);
     assert_eq!(q.fee, q.fee_cap);
     assert!(q.fee_cap < h.liq_premium);
-    assert!(near(q.fee_cap, 0_1093750, 10)); // 21.875 % ÷ 2
+    assert!(close_to(q.fee_cap, 0_1093750, 10)); // 21.875 % ÷ 2
 }
 
 #[test]
