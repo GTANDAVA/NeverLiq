@@ -53,7 +53,7 @@ flowchart LR
 | Rescue engine | Detects risk, runs the auction, executes the rescue | The garage that comes to fix the car before it breaks down |
 | Rescue Vault | Pooled USDC that always bids, earns the rescue fees | The neighbourhood fire fund |
 | Adapters | Translate "repay X, withdraw Y" for each protocol | Universal charger plugs |
-| Reflector | Prices of XLM, BTC, USTRY… | The thermometer |
+| Reflector | Prices of XLM, BTC, CETES… | The thermometer |
 
 ## 4. Rescue flow
 
@@ -94,7 +94,7 @@ borrower **never pays more than a liquidation**.
 | Pool | Protocol | Collateral → Debt | Status |
 |---|---|---|---|
 | A | Blend (own testnet pool) | XLM → USDC | core |
-| B | Blend (own testnet pool) | USTRY (test token) → USDC | core |
+| B | Blend (own testnet pool) | CETES (test token mirroring Etherfuse CETES) → USDC | core |
 | C | EquitX (redeployed on testnet) | XLM → xBTC | stretch |
 
 A price feed we control on testnet lets us drop the price live and show the
@@ -121,6 +121,6 @@ rescue happening before the liquidation.
 
 - Exact Blend liquidation penalty to use as the cap: read from the pool's
   auction parameters on testnet.
-- Vault receives collateral (XLM, USTRY…): keep it, or swap to USDC right away?
+- Vault receives collateral (XLM, CETES…): keep it, or swap to USDC right away?
   First version keeps it.
 - Who calls `check()` in the demo: a small script acting as keeper.
