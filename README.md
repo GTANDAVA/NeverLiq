@@ -9,5 +9,6 @@ stellar contract build
 ```
 
 - `contracts/shield`: one borrower's position on a Blend pool; owner keeps full control, the rescue engine can only `rescue`.
+- `contracts/engine`: rescue engine: health, reverse Dutch auction, fee capped below the platform liquidation premium.
 - `contracts/price-feed`: SEP-40 price feed for the testnet demo.
 - `docs/ARCHITECTURE.md`: design and roadmap.

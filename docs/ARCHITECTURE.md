@@ -130,6 +130,10 @@ rescue happening before the liquidation.
 - **Block 1 done**: `contracts/shield` (Shield account + Blend adapter) and
   `contracts/price-feed` (SEP-40 demo feed). Tests run against real Blend v2
   contracts deployed in the test environment (`vendor/blend`).
-- Note for block 2: the Shield trusts its engine for the rescue amounts (Blend
-  only blocks a rescue that would push the position under the liquidation
-  line). The fee cap and the target health are enforced by the engine.
+- **Block 2 done**: `contracts/engine` (rescue engine). Health computed like
+  Blend v2 (b/d rates, collateral and liability factors, pool oracle). Reverse
+  Dutch auction: fee starts at 0, +`fee_step` per ledger, capped at
+  `min(max_fee, cap_share × liquidation premium)`. Blend v2 liquidation premium
+  = (1 − avg c_factor × avg l_factor) ÷ 2 (pool/src/auctions/user_liquidation_auction.rs).
+  Default: 5 % ceiling, half the premium. Rescue sized to reach the target
+  health; reverted if health is not back above the trigger.

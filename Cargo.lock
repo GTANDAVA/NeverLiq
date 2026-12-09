@@ -671,6 +671,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine"
+version = "0.1.0"
+dependencies = [
+ "shield",
+ "soroban-sdk",
+ "testkit",
+]
+
+[[package]]
 name = "enum-ordinalize"
 version = "4.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1535,8 +1544,8 @@ dependencies = [
 name = "shield"
 version = "0.1.0"
 dependencies = [
- "price-feed",
  "soroban-sdk",
+ "testkit",
 ]
 
 [[package]]
@@ -1860,6 +1869,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "testkit"
+version = "0.1.0"
+dependencies = [
+ "price-feed",
+ "soroban-sdk",
 ]
 
 [[package]]

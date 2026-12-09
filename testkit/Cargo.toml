@@ -1,0 +1,13 @@
+[package]
+name = "testkit"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Test helpers only: deploys a real Blend v2 pool inside the Soroban test env.
+[lib]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+price-feed = { path = "../contracts/price-feed" }
