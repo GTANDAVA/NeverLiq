@@ -137,3 +137,10 @@ rescue happening before the liquidation.
   = (1 − avg c_factor × avg l_factor) ÷ 2 (pool/src/auctions/user_liquidation_auction.rs).
   Default: 5 % ceiling, half the premium. Rescue sized to reach the target
   health; reverted if health is not back above the trigger.
+- **Block 3 done**: `contracts/vault` (Rescue Vault). USDC deposits for shares
+  (priced on total value: USDC + collateral at oracle prices), in-kind pro-rata
+  withdrawals. Anyone can trigger `rescue(shield)`; the vault only goes ahead if
+  the fee reached its minimum (outside rescuers get the cheaper window first),
+  the position is not already liquidatable, and the rescue uses at most
+  `max_share` of its USDC. It authorizes exactly the Shield call and the USDC
+  transfer (`authorize_as_current_contract`). Yield = rescue fees only.
