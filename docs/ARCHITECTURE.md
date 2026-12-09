@@ -124,3 +124,12 @@ rescue happening before the liquidation.
 - Vault receives collateral (XLM, CETES…): keep it, or swap to USDC right away?
   First version keeps it.
 - Who calls `check()` in the demo: a small script acting as keeper.
+
+## 10. Progress
+
+- **Block 1 done**: `contracts/shield` (Shield account + Blend adapter) and
+  `contracts/price-feed` (SEP-40 demo feed). Tests run against real Blend v2
+  contracts deployed in the test environment (`vendor/blend`).
+- Note for block 2: the Shield trusts its engine for the rescue amounts (Blend
+  only blocks a rescue that would push the position under the liquidation
+  line). The fee cap and the target health are enforced by the engine.

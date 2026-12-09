@@ -1,0 +1,6 @@
+target/
+.stellar/
+.env
+.env.*
+!.env.example
+**/test_snapshots/
