@@ -31,10 +31,17 @@ echo "== Shield $1 ($NAME collateral)"
 H=$(view "$ENGINE" health --shield "$SHIELD")
 echo "Health now: $(fmt "$(echo "$H" | field hf)")"
 
-P=$(view "$FEED" lastprice --asset "{\"Stellar\":\"$COLL\"}" | field price)
-NEWP=$((P * 76 / 100))
-echo "$NAME price: \$$(fmt "$P") -> \$$(fmt "$NEWP")  (-24 %)"
-send "$ADMIN_ID" "$FEED" set_price --asset "$COLL" --price "$NEWP" >/dev/null
+P=$(view "$ORACLE_ID" lastprice --asset "{\"Stellar\":\"$COLL\"}" | field price)
+if [ "$ORACLE_KIND" = "reflector" ]; then
+  # Live Reflector price, with a public demo shock of -24 % on top.
+  send "$ADMIN_ID" "$ORACLE_ID" set_shock --asset "$COLL" --bps 2400 >/dev/null
+  NEWP=$(view "$ORACLE_ID" lastprice --asset "{\"Stellar\":\"$COLL\"}" | field price)
+  echo "$NAME price (Reflector live): \$$(fmt "$P") -> demo shock -24 %: \$$(fmt "$NEWP")"
+else
+  NEWP=$((P * 76 / 100))
+  send "$ADMIN_ID" "$ORACLE_ID" set_price --asset "$COLL" --price "$NEWP" >/dev/null
+  echo "$NAME price: \$$(fmt "$P") -> \$$(fmt "$NEWP")  (-24 %)"
+fi
 H=$(view "$ENGINE" health --shield "$SHIELD")
 echo "Health after the drop: $(fmt "$(echo "$H" | field hf)")  (liquidation at 1.0000, rescue below 1.1000)"
 

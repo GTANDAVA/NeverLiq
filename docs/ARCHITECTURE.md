@@ -162,3 +162,17 @@ rescue happening before the liquidation.
   - Vault: [CCKRYGBWUOBHRF2OR5HHCZFITUFPXFS4PTHJSOHFBTI7V2IP2XBF5T5R](https://stellar.expert/explorer/testnet/contract/CCKRYGBWUOBHRF2OR5HHCZFITUFPXFS4PTHJSOHFBTI7V2IP2XBF5T5R)
   - Pool A: [CAAASXYI3MRR45EMJ3NADT6V33U4PKZMYNHVP34XYDWEYQAWN7XA4GAK](https://stellar.expert/explorer/testnet/contract/CAAASXYI3MRR45EMJ3NADT6V33U4PKZMYNHVP34XYDWEYQAWN7XA4GAK)
   - Pool B: [CDMFNYTJZFTXB7W5VGO5BRVY27WWHOY6P7GCSTS6VW3ZPKS6B7ZA6A67](https://stellar.expert/explorer/testnet/contract/CDMFNYTJZFTXB7W5VGO5BRVY27WWHOY6P7GCSTS6VW3ZPKS6B7ZA6A67)
+- **Block 5 done**: Reflector + passkey web app.
+  - `contracts/price-adapter`: SEP-40 adapter over Reflector testnet (CEX/DEX feed
+    for XLM and USDC, FX feed MXN for CETES), 14 → 7 decimals, refuses prices older
+    than 15 min, admin demo shock (public, capped at 90 %). 5 tests.
+  - Pools A and B redeployed with the adapter as oracle (same Blend core).
+    Live rescue with the real Reflector XLM price: health 1.06 → 1.25.
+  - `web/`: Vite + TypeScript app. Passkey Kit smart wallet, the user's own Shield,
+    deposit / borrow / repay signed with the passkey, rescue market, vault.
+    `web/e2e/flow.mjs` runs the whole path in a browser with a virtual passkey.
+  - Adapter: [CA5ZOLX2U7XFBUXAA6AVG6ZUXBGUOTKAMFMTKS4TPHJMGVOP34A4THRR](https://stellar.expert/explorer/testnet/contract/CA5ZOLX2U7XFBUXAA6AVG6ZUXBGUOTKAMFMTKS4TPHJMGVOP34A4THRR)
+  - Pool A: [CASUOXJMRCOZACAXX4ZWE2DCQAQMXQM7MHMQFSHZTHQRPA6OS3QJ7XAG](https://stellar.expert/explorer/testnet/contract/CASUOXJMRCOZACAXX4ZWE2DCQAQMXQM7MHMQFSHZTHQRPA6OS3QJ7XAG)
+  - Pool B: [CCBUSNYECTMKQZKDKB5YWIF6XQRV3OJHWICJTQC26IPJNZ7HRH4FUADR](https://stellar.expert/explorer/testnet/contract/CCBUSNYECTMKQZKDKB5YWIF6XQRV3OJHWICJTQC26IPJNZ7HRH4FUADR)
+  - Engine: [CBMRRQNG2WYMWUK2GJFU3NXTI4UGAIBMU4S33R4QLUY3HKQQ5APXB6CC](https://stellar.expert/explorer/testnet/contract/CBMRRQNG2WYMWUK2GJFU3NXTI4UGAIBMU4S33R4QLUY3HKQQ5APXB6CC)
+  - Vault: [CAJXKZZGQJ3IKJ32GBCXYOCULZWK6ZCAFU247TBPXW2D63PHR7Y4A5UL](https://stellar.expert/explorer/testnet/contract/CAJXKZZGQJ3IKJ32GBCXYOCULZWK6ZCAFU247TBPXW2D63PHR7Y4A5UL)

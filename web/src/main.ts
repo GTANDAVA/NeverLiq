@@ -1,0 +1,331 @@
+import { Buffer } from "buffer";
+(globalThis as any).Buffer ??= Buffer;
+
+import { PasskeyKit } from "passkey-kit";
+import { IndexedDBStorage } from "passkey-kit/storage";
+import {
+  NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
+  deployShield, fundWallet, ensureFeePayer,
+} from "./chain";
+
+// ---------------------------------------------------------------- setup
+
+const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e"; // Passkey Kit, testnet
+const kit = new PasskeyKit({
+  rpcUrl: RPC_URL,
+  networkPassphrase: PASSPHRASE,
+  walletWasmHash: WALLET_WASM,
+  storage: new IndexedDBStorage(),
+});
+
+const $ = (id: string) => document.getElementById(id)!;
+const KEY_ID = "neverliq:key-id";
+const shieldKey = (w: string) => `neverliq:shield:${w}`;
+const explorer = (id: string) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+const short = (id: string) => `${id.slice(0, 5)}…${id.slice(-4)}`;
+const link = (id: string, label = short(id)) => `<a class="mono" href="${explorer(id)}" target="_blank">${label}</a>`;
+
+let wallet: string | undefined;
+let busy = false;
+
+function toast(msg: string, err = false) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = err ? "toast err" : "toast";
+  t.hidden = false;
+  clearTimeout((t as any)._h);
+  (t as any)._h = setTimeout(() => (t.hidden = true), err ? 9000 : 5000);
+}
+
+/** Run an action with a busy state and user feedback. */
+async function act(label: string, fn: () => Promise<unknown>) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  toast(`${label}…`);
+  try {
+    await fn();
+    await refresh();
+    toast(`${label}: done ✓`);
+  } catch (e: any) {
+    console.error(e);
+    toast(`${label}: ${e?.message ?? e}`, true);
+  } finally {
+    busy = false;
+    await refresh();
+    document.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  }
+}
+
+// ---------------------------------------------------------------- prices
+
+const ASSETS = [
+  { name: "XLM", id: NL.XLM },
+  { name: "USDC", id: NL.USDC },
+  { name: "CETES", id: NL.CETES, note: "MXN" },
+];
+
+async function renderPrices() {
+  const parts = await Promise.all(
+    ASSETS.map(async (a) => {
+      try {
+        const [p, shock] = await Promise.all([
+          read(NL.ORACLE_ID, "lastprice", { asset: { tag: "Stellar", values: [a.id] } }),
+          read<number>(NL.ORACLE_ID, "shock", { asset: a.id }).catch(() => 0),
+        ]);
+        const age = Math.round(Date.now() / 1000 - Number(p.timestamp));
+        const s = Number(shock) > 0 ? ` · demo shock −${Number(shock) / 100}%` : "";
+        return `<span class="pill${s ? " shock" : ""}" title="Reflector ${a.note ?? a.name}, ${age}s old">${a.name} <b>$${fmt(p.price, 4)}</b>${s}</span>`;
+      } catch {
+        return `<span class="pill">${a.name} n/a</span>`;
+      }
+    }),
+  );
+  $("prices").innerHTML = `<span class="muted">Reflector</span> ${parts.join("")}`;
+}
+
+// ---------------------------------------------------------------- wallet
+
+async function balance(token: string, who: string): Promise<bigint> {
+  try {
+    return BigInt(await read(token, "balance", { id: who }));
+  } catch {
+    return 0n;
+  }
+}
+
+async function renderWallet() {
+  const el = $("wallet");
+  if (!wallet) {
+    const saved = localStorage.getItem(KEY_ID);
+    el.innerHTML = `
+      <p class="muted">No seed phrase, no extension: your wallet is a Stellar smart contract unlocked by your device's passkey (Face ID, fingerprint, PIN).</p>
+      <div class="row">
+        <button id="create">Create passkey wallet</button>
+        <button id="connect" class="ghost">${saved ? "Reconnect my wallet" : "Connect existing wallet"}</button>
+      </div>`;
+    $("create").onclick = () => act("Creating your passkey wallet", createWallet);
+    $("connect").onclick = () => act("Connecting", connect);
+    return;
+  }
+  const [xlm, usdc] = await Promise.all([balance(NL.XLM, wallet), balance(NL.USDC, wallet)]);
+  el.innerHTML = `
+    <div class="grid">
+      <div class="stat"><span>Wallet</span><b>${link(wallet)}</b></div>
+      <div class="stat"><span>XLM</span><b>${fmt(xlm)}</b></div>
+      <div class="stat"><span>USDC</span><b>${fmt(usdc)}</b></div>
+    </div>
+    <div class="row">
+      <button id="fund" class="ghost">Get 5,000 test XLM</button>
+      <button id="logout" class="ghost">Disconnect</button>
+    </div>`;
+  $("fund").onclick = () => act("Sending 5,000 test XLM", () => fundWallet(wallet!, 5000));
+  $("logout").onclick = () => {
+    kit.disconnect();
+    wallet = undefined;
+    refresh();
+  };
+}
+
+async function createWallet() {
+  await ensureFeePayer();
+  const created = await kit.createWallet("NeverLiq", `NeverLiq ${new Date().toISOString().slice(0, 16)}`);
+  const res = await submitXdr(created.signedTx);
+  await kit.confirmWalletCreation(created, res.hash);
+  const c = await kit.connectWallet({ keyId: created.keyIdBase64 });
+  localStorage.setItem(KEY_ID, c.keyIdBase64);
+  wallet = c.contractId;
+  // Fresh wallets get test XLM right away, so the demo flows.
+  await fundWallet(wallet, 5000);
+}
+
+async function connect() {
+  const saved = localStorage.getItem(KEY_ID) ?? undefined;
+  const c = await kit.connectWallet(saved ? { keyId: saved } : {});
+  localStorage.setItem(KEY_ID, c.keyIdBase64);
+  wallet = c.contractId;
+}
+
+/** Build a call, sign the wallet's authorization with the passkey, submit. */
+async function walletCall(contractId: string, fn: string, args: Record<string, unknown>) {
+  const tx = await build(contractId, fn, args);
+  await kit.sign(tx);
+  return submitAssembled(tx);
+}
+
+// ---------------------------------------------------------------- loan
+
+type Health = { collateral: bigint; liability: bigint; hf: bigint; liq_premium: bigint };
+
+async function health(shield: string): Promise<Health | undefined> {
+  try {
+    return await read<Health>(NL.ENGINE, "health", { shield });
+  } catch {
+    return undefined;
+  }
+}
+
+function hfView(hf: bigint | undefined) {
+  if (hf === undefined || hf > 1000n * BigInt(ONE)) return `<span class="hf good">∞</span>`;
+  const v = Number(hf) / ONE;
+  const cls = v >= 1.25 ? "good" : v >= 1.1 ? "warn" : "bad";
+  const pct = Math.max(0, Math.min(100, ((v - 1) / 0.6) * 100));
+  const color = cls === "good" ? "var(--good)" : cls === "warn" ? "var(--warn)" : "var(--bad)";
+  return `<span class="hf ${cls}">${v.toFixed(3)}</span><div class="bar"><i style="width:${pct}%;background:${color}"></i></div>`;
+}
+
+async function renderLoan() {
+  const el = $("loan");
+  if (!wallet) {
+    el.innerHTML = `<p class="muted">Create your wallet first.</p>`;
+    return;
+  }
+  const shield = localStorage.getItem(shieldKey(wallet));
+  if (!shield) {
+    el.innerHTML = `
+      <p class="muted">A <b>Shield</b> is your own small contract that holds your Blend position.
+        You alone can deposit, borrow, repay and withdraw. The NeverLiq engine can do one thing only:
+        let a rescuer repay part of your debt when you are at risk, within a capped fee.</p>
+      <button id="mkshield">Create my Shield</button>`;
+    $("mkshield").onclick = () =>
+      act("Creating your Shield", async () => {
+        const id = await deployShield(wallet!);
+        localStorage.setItem(shieldKey(wallet!), id);
+      });
+    return;
+  }
+  const h = await health(shield);
+  const coll = h ? (Number(h.collateral) / 0.75) : 0;
+  const debt = h ? (Number(h.liability) * 0.75) : 0;
+  el.innerHTML = `
+    <div class="grid">
+      <div class="stat"><span>Shield</span><b>${link(shield)}</b></div>
+      <div class="stat"><span>Collateral value</span><b>$${fmt(coll)}</b></div>
+      <div class="stat"><span>Debt</span><b>${fmt(debt)} USDC</b></div>
+      <div class="stat"><span>Health (rescue &lt; 1.10, liquidation &lt; 1.00)</span>${hfView(h?.hf)}</div>
+    </div>
+    <div class="row">
+      <input id="dep" type="number" value="4000" min="1" /> <button id="bdep">Deposit XLM</button>
+      <input id="bor" type="number" value="" placeholder="USDC" min="1" /> <button id="bbor">Borrow USDC</button>
+      <button id="b140" class="ghost">Borrow to health 1.40</button>
+    </div>
+    <div class="row" style="margin-top:.6rem">
+      <input id="rep" type="number" value="" placeholder="USDC" min="1" /> <button id="brep" class="ghost">Repay USDC</button>
+    </div>`;
+  const amount = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value) * ONE));
+  $("bdep").onclick = () =>
+    act("Depositing XLM", () => walletCall(shield, "deposit_collateral", { amount: amount("dep") }));
+  $("bbor").onclick = () => act("Borrowing USDC", () => walletCall(shield, "borrow", { amount: amount("bor") }));
+  $("brep").onclick = () => act("Repaying", () => walletCall(shield, "repay", { amount: amount("rep") }));
+  $("b140").onclick = () =>
+    act("Borrowing to health 1.40", async () => {
+      const cur = await health(shield);
+      if (!cur || cur.collateral === 0n) throw new Error("deposit XLM first");
+      // health = collateral / liability  ->  extra liability for 1.40, then x0.75 (l_factor) = USDC
+      const extraLiab = Number(cur.collateral) / 1.4 - Number(cur.liability);
+      const usdc = BigInt(Math.floor(extraLiab * 0.75 * 0.999));
+      if (usdc <= 0n) throw new Error("already at or under health 1.40");
+      await walletCall(shield, "borrow", { amount: usdc });
+    });
+}
+
+// ---------------------------------------------------------------- market
+
+async function renderMarket() {
+  const shields: { label: string; id: string }[] = [
+    { label: "Demo loan · XLM (pool A)", id: NL.SHIELD_A },
+    { label: "Demo loan · CETES (pool B)", id: NL.SHIELD_B },
+  ];
+  // Every Shield created in this browser, even before the passkey reconnects.
+  for (const k of Object.keys(localStorage).filter((k) => k.startsWith("neverliq:shield:"))) {
+    const mine = wallet !== undefined && k === shieldKey(wallet);
+    shields.unshift({ label: mine ? "Your loan · XLM" : "Loan from this browser · XLM", id: localStorage.getItem(k)! });
+  }
+  const settings = await read(NL.ENGINE, "settings").catch(() => undefined);
+  const trigger = settings ? Number(settings.trigger_hf) / ONE : 1.1;
+
+  const rows = await Promise.all(
+    shields.map(async (s) => {
+      const [h, auction] = await Promise.all([
+        health(s.id),
+        read(NL.ENGINE, "auction", { shield: s.id }).catch(() => undefined),
+      ]);
+      const hf = h ? Number(h.hf) / ONE : Infinity;
+      let status = `<span class="muted">safe</span>`;
+      let action = "";
+      if (auction !== undefined && auction !== null) {
+        const q = await read(NL.ENGINE, "quote", { shield: s.id }).catch(() => undefined);
+        status = q
+          ? `auction open · fee <b>${fmt(BigInt(q.fee) * 100n, 2)} %</b> (cap ${fmt(BigInt(q.fee_cap) * 100n, 2)} %)<br><span class="muted">repay ${fmt(q.debt_repaid)} USDC → get ${fmt(q.collateral_out)} collateral</span>`
+          : "auction open";
+        action = `<button class="good" data-rescue="${s.id}">Rescue with the Vault</button>`;
+      } else if (h && hf < trigger) {
+        status = `<span class="hf bad">at risk</span>`;
+        action = `<button data-open="${s.id}">Open rescue auction</button>`;
+      }
+      return `<tr><td>${s.label}<br>${link(s.id)}</td><td>${hfView(h?.hf)}</td><td>${status}</td><td>${action}</td></tr>`;
+    }),
+  );
+  $("market").innerHTML = `
+    <p class="muted">Anyone can open an auction for a loan under health ${trigger.toFixed(2)}. The fee starts at 0 % and rises
+      every ledger (~5 s) until a rescuer accepts. It is capped at 5 % and at half of Blend's liquidation bonus.</p>
+    <table><tr><th>Loan</th><th>Health</th><th>Status</th><th></th></tr>${rows.join("")}</table>`;
+  document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(
+    (b) => (b.onclick = () => act("Opening the auction", async () => submitAssembled(await build(NL.ENGINE, "open", { shield: b.dataset.open })))),
+  );
+  document.querySelectorAll<HTMLButtonElement>("[data-rescue]").forEach(
+    (b) => (b.onclick = () => act("Vault rescue", async () => submitAssembled(await build(NL.VAULT, "rescue", { shield: b.dataset.rescue })))),
+  );
+}
+
+// ---------------------------------------------------------------- vault
+
+async function renderVault() {
+  const [value, shares, usdc, xlm, cetes, limits] = await Promise.all([
+    read(NL.VAULT, "total_value").catch(() => 0n),
+    read(NL.VAULT, "total_shares").catch(() => 0n),
+    balance(NL.USDC, NL.VAULT),
+    balance(NL.XLM, NL.VAULT),
+    balance(NL.CETES, NL.VAULT),
+    read(NL.VAULT, "limits").catch(() => undefined),
+  ]);
+  $("vault").innerHTML = `
+    <p class="muted">Depositors pool USDC. The vault rescues loans automatically once the auction fee reaches
+      ${limits ? fmt(BigInt(limits.min_fee) * 100n, 0) : "1"} % and keeps the collateral it receives, valued with Reflector.</p>
+    <div class="grid">
+      <div class="stat"><span>Total value</span><b>$${fmt(value)}</b></div>
+      <div class="stat"><span>USDC</span><b>${fmt(usdc)}</b></div>
+      <div class="stat"><span>XLM received</span><b>${fmt(xlm)}</b></div>
+      <div class="stat"><span>CETES received</span><b>${fmt(cetes)}</b></div>
+      <div class="stat"><span>Share price</span><b>${shares ? (Number(value) / Number(shares)).toFixed(4) : "—"}</b></div>
+    </div>
+    <span class="muted">Vault ${link(NL.VAULT)} · Engine ${link(NL.ENGINE)} · Price adapter ${link(NL.ORACLE_ID)}</span>`;
+}
+
+// ---------------------------------------------------------------- demo
+
+function setupDemo() {
+  if (!["localhost", "127.0.0.1"].includes(location.hostname)) return;
+  $("demo-card").hidden = false;
+  document.querySelectorAll<HTMLButtonElement>("[data-shock]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        act(`Demo shock ${b.dataset.shock} ${b.dataset.bps === "0" ? "reset" : "−24 %"}`, async () => {
+          const r = await fetch(`/api/shock?asset=${b.dataset.shock}&bps=${b.dataset.bps}`, { method: "POST" });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error);
+        })),
+  );
+}
+
+// ---------------------------------------------------------------- loop
+
+async function refresh() {
+  await Promise.all([renderPrices(), renderWallet(), renderLoan(), renderMarket(), renderVault()]).catch(console.error);
+  if (busy) document.querySelectorAll("button").forEach((b) => (b.disabled = true));
+}
+
+$("links").innerHTML = `Pools ${link(NL.POOL_A, "A")} ${link(NL.POOL_B, "B")}`;
+setupDemo();
+refresh();
+setInterval(() => !busy && refresh(), 10_000);

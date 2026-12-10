@@ -23,3 +23,25 @@ RESCUER=outside bash scripts/demo-crash.sh B   # CETES −24 %, an outside rescu
 ```
 
 Addresses of the live deployment: `deployments/testnet.env`.
+
+## Web app (passkey wallet)
+
+```
+cd web && npm install && npx vite --port 5179     # http://localhost:5179
+node e2e/flow.mjs                                 # automated end-to-end run, virtual passkey
+```
+
+1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
+2. **Shield**: the app deploys the user's own Shield on Blend pool A. Deposit, borrow and repay are signed with the passkey.
+3. **Rescue market**: live health of each loan, opening of the auction, rising fee, rescue by the vault.
+4. **Rescue Vault**: value, USDC and the collateral received from rescues.
+
+Fees: a small testnet fee-payer account (friendbot) pays the network fee and submits; the passkey only signs the wallet's authorization. In production this is a relayer's job.
+
+## Prices: Reflector
+
+Pools and NeverLiq read prices through `contracts/price-adapter`, a SEP-40 adapter over the
+[Reflector](https://reflector.network) testnet oracles: XLM and USDC from the CEX/DEX feed,
+CETES from the MXN rate of the FX feed. Prices older than 15 minutes are refused.
+For the demo, the admin can apply a public shock (for example −24 %) on top of the live price
+(`set_shock`, visible on-chain and in the app header).

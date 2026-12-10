@@ -1,0 +1,179 @@
+import { Buffer } from "buffer";
+// Stellar plumbing: RPC, the fee payer, contract clients and submission.
+//
+// The passkey wallet never holds XLM for fees. Its owner signs only the
+// authorization ("I, the wallet, allow this call"), and a small testnet fee
+// payer account (funded by friendbot, kept in this browser) pays the network
+// fee and submits. In production this is the job of a relayer.
+
+import {
+  Address,
+  BASE_FEE,
+  Keypair,
+  Networks,
+  Operation,
+  TransactionBuilder,
+  contract,
+  hash,
+  nativeToScVal,
+  rpc,
+  scValToNative,
+  xdr,
+} from "@stellar/stellar-sdk";
+
+declare const __NL__: Record<string, string>;
+export const NL = __NL__;
+
+export const RPC_URL = "https://soroban-testnet.stellar.org";
+export const PASSPHRASE = Networks.TESTNET;
+export const server = new rpc.Server(RPC_URL);
+
+// ---------------------------------------------------------------- fee payer
+
+const FEE_PAYER_KEY = "neverliq:fee-payer";
+
+export function feePayer(): Keypair {
+  const saved = localStorage.getItem(FEE_PAYER_KEY);
+  if (saved) return Keypair.fromSecret(saved);
+  const kp = Keypair.random();
+  localStorage.setItem(FEE_PAYER_KEY, kp.secret());
+  return kp;
+}
+
+/** Make sure the fee payer exists on testnet (friendbot gives it 10,000 test XLM). */
+export async function ensureFeePayer(): Promise<Keypair> {
+  const kp = feePayer();
+  try {
+    await server.getAccount(kp.publicKey());
+  } catch {
+    const r = await fetch(`https://friendbot.stellar.org/?addr=${kp.publicKey()}`);
+    if (!r.ok) throw new Error("Friendbot could not fund the testnet fee payer");
+  }
+  return kp;
+}
+
+// ---------------------------------------------------------------- clients
+
+const clients = new Map<string, Promise<contract.Client>>();
+
+/** Typed-from-chain client for any deployed contract (reads its spec on-chain). */
+// Reads simulate from a placeholder account; writes use the fee payer as source.
+export function client(contractId: string, write = false): Promise<contract.Client> {
+  const key = `${contractId}:${write}`;
+  let c = clients.get(key);
+  if (!c) {
+    c = contract.Client.from({
+      contractId,
+      rpcUrl: RPC_URL,
+      networkPassphrase: PASSPHRASE,
+      ...(write ? { publicKey: feePayer().publicKey() } : {}),
+    });
+    clients.set(key, c);
+  }
+  return c;
+}
+
+/** Read-only call: simulate and return the result. */
+export async function read<T = any>(contractId: string, fn: string, args: Record<string, unknown> = {}): Promise<T> {
+  const c: any = await client(contractId);
+  const tx = await c[fn](args);
+  const r = tx.result;
+  if (r && typeof r === "object" && "isOk" in r) {
+    if (r.isErr()) throw new Error(`${fn}: contract error ${r.unwrapErr()?.message ?? ""}`);
+    return r.unwrap();
+  }
+  return r as T;
+}
+
+/** Build (simulate) a write call. Sign wallet auth on it before `submitAssembled`. */
+export async function build(contractId: string, fn: string, args: Record<string, unknown> = {}) {
+  await ensureFeePayer();
+  const c: any = await client(contractId, true);
+  return (await c[fn](args)) as contract.AssembledTransaction<any>;
+}
+
+// ---------------------------------------------------------------- submission
+
+/**
+ * Submit one host-function call with its (already signed) auth entries,
+ * the fee payer as source. Re-simulates so the resources include the
+ * passkey signature check.
+ */
+export async function submitOp(func: xdr.HostFunction, auth: xdr.SorobanAuthorizationEntry[]) {
+  const kp = await ensureFeePayer();
+  const account = await server.getAccount(kp.publicKey());
+  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.invokeHostFunction({ func, auth }))
+    .setTimeout(60)
+    .build();
+  const prepared = await server.prepareTransaction(raw);
+  prepared.sign(kp);
+  return send(prepared);
+}
+
+/** Submit an AssembledTransaction (wallet auth already signed if needed). */
+export async function submitAssembled(tx: contract.AssembledTransaction<any>) {
+  const op = tx.built!.operations[0] as Operation.InvokeHostFunction;
+  return submitOp(op.func, op.auth ?? []);
+}
+
+/** Submit a signed deployment carrier produced by Passkey Kit. */
+export async function submitXdr(signedTx: string) {
+  const tx = TransactionBuilder.fromXDR(signedTx, PASSPHRASE) as any;
+  const op = tx.operations[0] as Operation.InvokeHostFunction;
+  return submitOp(op.func, op.auth ?? []);
+}
+
+async function send(tx: any) {
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error(`Transaction refused: ${sent.errorResult?.result().switch().name}`);
+  for (let i = 0; i < 30; i++) {
+    const got = await server.getTransaction(sent.hash);
+    if (got.status === "SUCCESS") {
+      return { hash: sent.hash, value: got.returnValue ? scValToNative(got.returnValue) : undefined };
+    }
+    if (got.status === "FAILED") throw new Error(`Transaction failed (${sent.hash.slice(0, 8)}…)`);
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error("Transaction not confirmed in time");
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** Deploy a new Shield owned by `owner` (the passkey wallet) on pool A. */
+export async function deployShield(owner: string) {
+  const kp = await ensureFeePayer();
+  const salt = hash(Buffer.from(`neverliq-shield:${owner}:${Date.now()}`));
+  const func = xdr.HostFunction.hostFunctionTypeCreateContractV2(
+    new xdr.CreateContractArgsV2({
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({ address: Address.fromString(kp.publicKey()).toScAddress(), salt }),
+      ),
+      executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(NL.H_SHIELD, "hex")),
+      constructorArgs: [
+        nativeToScVal(Address.fromString(owner)),
+        nativeToScVal(Address.fromString(NL.ENGINE)),
+        nativeToScVal(Address.fromString(NL.POOL_A)),
+        nativeToScVal(Address.fromString(NL.XLM)),
+        nativeToScVal(Address.fromString(NL.USDC)),
+      ],
+    }),
+  );
+  const res = await submitOp(func, []);
+  return String(res.value);
+}
+
+/** Send test XLM from the fee payer to the passkey wallet (testnet only). */
+export async function fundWallet(wallet: string, xlm: number) {
+  const kp = await ensureFeePayer();
+  const tx = await build(NL.XLM, "transfer", {
+    from: kp.publicKey(),
+    to: wallet,
+    amount: BigInt(Math.round(xlm * 1e7)),
+  });
+  return submitAssembled(tx);
+}
+
+export const ONE = 10_000_000;
+export const fmt = (v: bigint | number | string, d = 2) =>
+  (Number(v) / ONE).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });

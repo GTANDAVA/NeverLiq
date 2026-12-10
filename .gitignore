@@ -4,3 +4,4 @@ target/
 .env.*
 !.env.example
 **/test_snapshots/
+deployments/.reuse.env

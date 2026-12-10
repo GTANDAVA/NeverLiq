@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NeverLiq: never liquidated</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand"><span class="logo">⛨</span> NeverLiq <small>Stellar testnet</small></div>
+      <div id="prices" class="prices">Loading Reflector prices…</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Your loan gets rescued, not liquidated.</h1>
+        <p>When your health drops under 1.10, rescuers bid in a reverse auction to repay part of your debt.
+          You lose a few percent, never the ~22 % a Blend liquidation costs.</p>
+      </section>
+
+      <section class="card" id="wallet-card">
+        <h2>1 · Passkey wallet</h2>
+        <div id="wallet"></div>
+      </section>
+
+      <section class="card" id="loan-card">
+        <h2>2 · Your protected loan <small>Blend pool A · XLM → USDC</small></h2>
+        <div id="loan"><p class="muted">Create your wallet first.</p></div>
+      </section>
+
+      <section class="card" id="market-card">
+        <h2>3 · Rescue market <small>live from the NeverLiq engine</small></h2>
+        <div id="market"></div>
+      </section>
+
+      <section class="card" id="vault-card">
+        <h2>4 · Rescue Vault <small>liquidity that steps in first</small></h2>
+        <div id="vault"></div>
+      </section>
+
+      <section class="card demo" id="demo-card" hidden>
+        <h2>Demo controls <small>local dev server only</small></h2>
+        <p class="muted">Applies a public, on-chain shock on top of the live Reflector price (price adapter <code>set_shock</code>).</p>
+        <div class="row">
+          <button data-shock="XLM" data-bps="2400">XLM −24 %</button>
+          <button data-shock="XLM" data-bps="0" class="ghost">Reset XLM</button>
+          <button data-shock="CETES" data-bps="2400">CETES −24 %</button>
+          <button data-shock="CETES" data-bps="0" class="ghost">Reset CETES</button>
+        </div>
+      </section>
+
+      <p id="toast" class="toast" hidden></p>
+    </main>
+
+    <footer>
+      Prices: <a href="https://reflector.network" target="_blank">Reflector</a> ·
+      Lending: <a href="https://blend.capital" target="_blank">Blend v2</a> ·
+      Wallet: <a href="https://github.com/stellar/passkey-kit" target="_blank">Passkey Kit</a> ·
+      <span id="links"></span>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
