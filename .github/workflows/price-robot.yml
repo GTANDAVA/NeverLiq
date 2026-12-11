@@ -1,0 +1,41 @@
+# NeverLiq price robot: NVDA price on-chain for the upcoming stock pool.
+# Every 30 minutes (the repository is private: GitHub counts its minutes), or by hand from the Actions tab.
+# Needs the repository secret NL_PRICE_ROBOT_SECRET (the robot's own testnet key, admin of NVDA_FEED);
+# without it the robot only reads and checks the price.
+name: Price robot
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["robots/**", ".github/workflows/price-robot.yml"]
+
+concurrency:
+  group: price-robot   # one transaction at a time for the robot's account
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  price:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: robots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: robots/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npm test
+      - name: Send the NVDA price
+        run: node price-robot.mjs ${{ github.event_name == 'push' && '--dry' || '' }}
+        env:
+          NL_PRICE_ROBOT_SECRET: ${{ secrets.NL_PRICE_ROBOT_SECRET }}

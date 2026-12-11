@@ -6,3 +6,4 @@ target/
 **/test_snapshots/
 deployments/.reuse.env
 vendor/trustless-work/*.wasm
+node_modules/

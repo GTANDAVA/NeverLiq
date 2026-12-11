@@ -98,8 +98,10 @@ NeverLiq price robot (`robots/`):
    and two sources more than 3 % apart. A refused price is never sent.
 3. It calls `set_symbol_price("NVDA", price)` on its own price feed (`NVDA_FEED`), which a
    lending pool reads like Reflector: SEP-40 `lastprice(Other("NVDA"))`, 7 decimals.
+4. It signs with its own key (`nl-price-robot`), the only admin of `NVDA_FEED` and used for nothing else.
 
 ```
+(cd robots && npm ci)                         # the robot signs with the Stellar SDK
 bash scripts/deploy-stock-feed.sh             # once: deploys NVDA_FEED, sends a first price
 node robots/price-robot.mjs --every 300       # a new price every 5 minutes
 node robots/price-robot.mjs --dry             # read and check only
@@ -107,3 +109,7 @@ node --test robots/sources.test.mjs           # 7 tests, no network
 ```
 
 The web app shows the robot's price and its age in the top bar and on the NVDA row.
+
+On GitHub, `.github/workflows/price-robot.yml` runs it every 30 minutes (and by hand from the
+Actions tab). It needs the repository secret `NL_PRICE_ROBOT_SECRET`, the robot key
+(`stellar keys show nl-price-robot`); without it the robot only reads and checks the price.

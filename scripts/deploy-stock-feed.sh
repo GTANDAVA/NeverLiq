@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NET="--network testnet"
-ADMIN=${ADMIN_ID:-greg}
+ADMIN=${PRICE_ROBOT_ID:-nl-price-robot}   # the robot's own key: deploys the feed and is its only admin
 OUT=deployments/testnet.env
 W=target/wasm32v1-none/release
 

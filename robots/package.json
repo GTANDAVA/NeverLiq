@@ -1,0 +1,13 @@
+{
+  "name": "neverliq-price-robot",
+  "private": true,
+  "type": "module",
+  "description": "Brings stock prices on-chain for NeverLiq's stock pools",
+  "scripts": {
+    "test": "node --test sources.test.mjs",
+    "start": "node price-robot.mjs"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "16.4.1"
+  }
+}
