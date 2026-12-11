@@ -414,18 +414,34 @@ function nvdaCell(s: State) {
   return `<span class="hfv num">$${fmt(s.nvda.price, 2)}</span><small><span class="robot">price robot</span> · ${ago(s.nvda.age)}</small>`;
 }
 
+/** The 4 steps to a protected loan, each done, current or still ahead. */
+function loanSteps(done: number) {
+  const steps = [
+    ["Wallet", "Create passkey wallet, top right: Face ID, fingerprint or PIN."],
+    ["Test funds", "Get 5,000 test XLM, free, to use as collateral."],
+    ["Shield", "Create my Shield: your own position on Blend, watched by NeverLiq."],
+    ["Deposit & borrow", "Deposit XLM, then borrow USDC (or Borrow to health 1.40)."],
+  ];
+  $("loansteps").innerHTML = steps
+    .map(([t, d], i) => `<li class="${i < done ? "done" : i === done ? "now" : ""}"><span class="n">${i < done ? "✓" : i + 1}</span><b>${t}</b><span>${d}</span></li>`)
+    .join("");
+}
+
 // ---------------------------------------------------------------- my loan
 
 async function renderLoan(s: State) {
   const wEl = $("wallet");
   const el = $("loan");
   if (!wallet) {
+    loanSteps(0);
     wEl.innerHTML = `
       <div class="empty">
         <b>No seed phrase, no extension</b>
         <span class="muted">Your wallet is a Stellar smart contract unlocked by your device's passkey (Face ID, fingerprint, PIN).</span>
-        <span class="muted">Use <b>Create passkey wallet</b> at the top right.</span>
+        <span class="muted">It takes a few seconds, on testnet, for free.</span>
+        <button class="btn primary" id="create2">Create passkey wallet</button>
       </div>`;
+    $("create2").onclick = () => $("create").click();
     el.hidden = true;
     return;
   }
@@ -443,6 +459,7 @@ async function renderLoan(s: State) {
 
   const shield = localStorage.getItem(shieldKey(wallet));
   if (!shield) {
+    loanSteps(xlm > 0n ? 2 : 1);
     el.innerHTML = `
       <h3>Shield <span class="tag">not created yet</span></h3>
       <p class="muted">A <b>Shield</b> is your own small contract that holds your Blend position.
@@ -465,6 +482,7 @@ async function renderLoan(s: State) {
   const h = l?.h;
   const coll = h ? Number(h.collateral) / 0.75 : 0;
   const debt = h ? Number(h.liability) * 0.75 : 0;
+  loanSteps(debt > 0 ? 4 : 3);
   el.innerHTML = `
     <h3>Shield ${link(shield)} ${l ? status(l, s.trigger) : ""}</h3>
     ${gauge(h?.hf, true)}

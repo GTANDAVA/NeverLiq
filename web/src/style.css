@@ -211,3 +211,10 @@ td > .kind + small { margin-top: 4px; }
 @media (max-width: 900px) { .kinds { grid-template-columns: 1fr; } }
 td.cost { white-space: nowrap; font-weight: 700; }
 td.cost small { font-weight: 400; white-space: normal; }
+
+/* "My loan": where the user is in the 4 steps */
+.steps.track { margin-bottom: 16px; }
+.steps.track li.done { border-color: color-mix(in srgb, var(--safe) 45%, var(--line)); }
+.steps.track li.done .n { background: var(--safe); color: #0f0f0f; }
+.steps.track li.now { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
+.steps.track li:not(.done):not(.now) { opacity: .6; }
