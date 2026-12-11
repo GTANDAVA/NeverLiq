@@ -171,3 +171,92 @@ pub fn blend_world<'a>() -> BlendWorld<'a> {
         usdc,
     }
 }
+
+// ---------------------------------------------------------------- EquitX
+
+/// EquitX xAsset contract, the exact code live on mainnet (see vendor/equitx/README.md).
+pub mod equitx {
+    soroban_sdk::contractimport!(file = "../vendor/equitx/xasset.wasm");
+}
+
+use price_adapter::{Asset as PAsset, PriceAdapter, PriceAdapterClient, PriceData as PPriceData};
+use soroban_sdk::{contract, contractimpl, Symbol};
+
+/// Stand-in for Reflector inside tests: prices by symbol, 14 decimals.
+#[contract]
+pub struct MockReflector;
+
+#[contractimpl]
+impl MockReflector {
+    pub fn set(env: Env, symbol: Symbol, price: i128) {
+        let p = PPriceData { price, timestamp: env.ledger().timestamp() };
+        env.storage().instance().set(&symbol, &p);
+    }
+    pub fn lastprice(env: Env, asset: PAsset) -> Option<PPriceData> {
+        match asset {
+            PAsset::Other(s) => env.storage().instance().get(&s),
+            PAsset::Stellar(_) => None,
+        }
+    }
+    pub fn decimals(_env: Env) -> u32 {
+        14
+    }
+}
+
+/// 1.0 with Reflector's 14 decimals.
+pub const R14: i128 = 100_000_000_000_000;
+
+pub struct EquitxWorld<'a> {
+    pub env: Env,
+    pub admin: Address,
+    pub xlm: Address,
+    /// The xBTC token, which is also the EquitX contract holding the CDPs.
+    pub xbtc: equitx::Client<'a>,
+    pub adapter: PriceAdapterClient<'a>,
+    pub reflector: MockReflectorClient<'a>,
+}
+
+impl<'a> EquitxWorld<'a> {
+    pub fn mint_xlm(&self, to: &Address, amount: i128) {
+        StellarAssetClient::new(&self.env, &self.xlm).mint(to, &amount);
+    }
+}
+
+/// EquitX xBTC (minimum collateral ratio 110 %, no interest) priced through
+/// the NeverLiq price adapter: XLM $0.25, BTC $100,000.
+pub fn equitx_world<'a>() -> EquitxWorld<'a> {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.cost_estimate().budget().reset_unlimited();
+    let admin = Address::generate(&env);
+    let xlm = env.register_stellar_asset_contract_v2(admin.clone()).address();
+
+    let reflector = MockReflectorClient::new(&env, &env.register(MockReflector, ()));
+    reflector.set(&Symbol::new(&env, "XLM"), &(R14 / 4));
+    reflector.set(&Symbol::new(&env, "BTC"), &(100_000 * R14));
+    let adapter = PriceAdapterClient::new(&env, &env.register(PriceAdapter, (admin.clone(), 900u64)));
+
+    let xbtc_id = env.register(
+        equitx::WASM,
+        (
+            admin.clone(),
+            xlm.clone(),
+            adapter.address.clone(),
+            adapter.address.clone(),
+            Symbol::new(&env, "BTC"),
+            11_000u32,
+            String::from_str(&env, "Bitcoin xAsset"),
+            String::from_str(&env, "xBTC"),
+            7u32,
+            0u32,
+        ),
+    );
+    let xbtc = equitx::Client::new(&env, &xbtc_id);
+
+    adapter.set_route(&xlm, &reflector.address, &Symbol::new(&env, "XLM"), &ONE);
+    adapter.set_route(&xbtc_id, &reflector.address, &Symbol::new(&env, "BTC"), &ONE);
+    adapter.set_alias(&Symbol::new(&env, "XLM"), &xlm);
+    adapter.set_alias(&Symbol::new(&env, "BTC"), &xbtc_id);
+
+    EquitxWorld { env, admin, xlm, xbtc, adapter, reflector }
+}

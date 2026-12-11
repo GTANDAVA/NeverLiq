@@ -7,6 +7,7 @@
 #   the price oracle: Reflector through the NeverLiq price adapter (default),
 #     or the hand-set demo feed (ORACLE=demo),
 #   pool A (XLM collateral, USDC debt) and pool B (CETES collateral, USDC debt),
+#   pool C: EquitX xBTC (XLM collateral, xBTC debt, vendor/equitx), own price adapter,
 #   the NeverLiq engine and Rescue Vault,
 #   one Shield account per pool for the borrower, with an open loan (health 1.40).
 #
@@ -242,7 +243,47 @@ loan "$SHIELD_A" "$XLM" 40000000000                                             
 inv "$ADMIN" "$CETES" mint --to "$A_BORROWER" --amount 200000000000 >/dev/null 2>&1
 loan "$SHIELD_B" "$CETES" 200000000000                                             # 20,000 CETES
 
+# ---------------------------------------------------------------- pool C: EquitX xBTC
+# EquitX xAsset contract, unchanged mainnet code (vendor/equitx). It reads XLM
+# and BTC by symbol: its own price adapter answers them from Reflector, with
+# the same demo shock switch as pools A and B.
+log "Pool C: EquitX xBTC (XLM collateral, minimum ratio 110 %, no interest)"
+ORACLE_C=$(stellar contract deploy --wasm $W/price_adapter.wasm --source-account "$ADMIN" $NET --alias nl-price-adapter-c -- \
+  --admin "$A_ADMIN" --max_age 900 2>/dev/null | tail -1)
+save ORACLE_C "$ORACLE_C"
+XBTC=$(stellar contract deploy --wasm vendor/equitx/xasset.wasm --source-account "$ADMIN" $NET --alias nl-xbtc -- \
+  --admin "$A_ADMIN" --xlm_sac "$XLM" --xlm_contract "$ORACLE_C" --asset_contract "$ORACLE_C" \
+  --pegged_asset BTC --min_collat_ratio 11000 --name "Bitcoin xAsset" --symbol xBTC \
+  --decimals 7 --annual_interest_rate 0 2>/dev/null | tail -1)
+save XBTC "$XBTC"
+inv "$ADMIN" "$ORACLE_C" set_route --asset "$XLM"  --oracle "$REFLECTOR_CEX" --symbol XLM --factor 10000000 >/dev/null 2>&1
+inv "$ADMIN" "$ORACLE_C" set_route --asset "$XBTC" --oracle "$REFLECTOR_CEX" --symbol BTC --factor 10000000 >/dev/null 2>&1
+inv "$ADMIN" "$ORACLE_C" set_alias --symbol XLM --asset "$XLM"  >/dev/null 2>&1
+inv "$ADMIN" "$ORACLE_C" set_alias --symbol BTC --asset "$XBTC" >/dev/null 2>&1
+
+H_CDP_SHIELD=$(stellar contract upload --wasm $W/cdp_shield.wasm --source-account "$ADMIN" $NET 2>/dev/null | tail -1)
+save H_CDP_SHIELD "$H_CDP_SHIELD"   # the web app deploys new pool C Shields from this hash
+SHIELD_C=$(stellar contract deploy --wasm $W/cdp_shield.wasm --source-account "$ADMIN" $NET --alias nl-shield-c -- \
+  --owner "$A_BORROWER" --engine "$ENGINE" --xasset "$XBTC" --xlm "$XLM" 2>/dev/null | tail -1)
+save SHIELD_C "$SHIELD_C"
+
+pc() { view "$ORACLE_C" lastprice --asset "{\"Other\":\"$1\"}" | grep -oE '"price":"[0-9]+' | grep -oE '[0-9]+$'; }
+P_XLM=$(pc XLM); P_BTC=$(pc BTC)
+# Health 1.40 on EquitX = collateral ratio 154 % (1.40 x 110 %).
+C_XLM=30000000000                                                                   # 3,000 XLM
+C_DEBT=$(awk -v a="$C_XLM" -v x="$P_XLM" -v b="$P_BTC" 'BEGIN { printf "%d", a * x / b / 1.10 / 1.40 }')
+echo "    3,000 XLM at \$$(awk -v p="$P_XLM" 'BEGIN{print p/1e7}'), BTC \$$(awk -v p="$P_BTC" 'BEGIN{print p/1e7}') -> borrow $(awk -v d="$C_DEBT" 'BEGIN{print d/1e7}') xBTC"
+inv "$BORROWER" "$SHIELD_C" open --collateral "$C_XLM" --debt "$C_DEBT" >/dev/null 2>&1
+
+# The outside rescuer needs xBTC: they mint some on their own, very safe CDP.
+log "Lender mints xBTC to rescue with (own CDP, ratio 300 %)"
+R_XLM=60000000000                                                                   # 6,000 XLM
+R_DEBT=$(awk -v a="$R_XLM" -v x="$P_XLM" -v b="$P_BTC" 'BEGIN { printf "%d", a * x / b / 3.00 }')
+inv "$LENDER" "$XBTC" open_cdp --lender "$A_LENDER" --collateral "$R_XLM" --asset_lent "$R_DEBT" >/dev/null 2>&1
+echo "    lender holds $(awk -v d="$(view "$XBTC" balance --id "$A_LENDER" | tr -d '"')" 'BEGIN{print d/1e7}') xBTC"
+
 log "Health"
 echo "A: $(view "$ENGINE" health --shield "$SHIELD_A")"
 echo "B: $(view "$ENGINE" health --shield "$SHIELD_B")"
+echo "C: $(view "$ENGINE" health --shield "$SHIELD_C")"
 log "Done. Addresses in $OUT"

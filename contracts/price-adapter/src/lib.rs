@@ -11,6 +11,9 @@
 //!   USDC  -> Reflector CEX/DEX feed, "USDC"
 //!   CETES -> Reflector FX feed, "MXN" x factor (CETES are Mexican peso bonds)
 //!
+//! EquitX asks by symbol (`Other("XLM")`, `Other("BTC")`): `set_alias` maps a
+//! symbol to a token address, so both protocols read the same price.
+//!
 //! Prices older than `max_age` seconds are refused (no price = no borrowing,
 //! no rescue), so a stopped oracle can never be used to fake a rescue.
 //!
@@ -65,6 +68,7 @@ enum DataKey {
     MaxAge,
     Route(Address),
     Shock(Address),
+    Alias(Symbol),
 }
 
 #[contracterror]
@@ -83,6 +87,13 @@ pub struct RouteSet {
     pub oracle: Address,
     pub symbol: Symbol,
     pub factor: i128,
+}
+
+#[contractevent]
+pub struct AliasSet {
+    #[topic]
+    pub symbol: Symbol,
+    pub asset: Address,
 }
 
 #[contractevent]
@@ -151,6 +162,22 @@ impl PriceAdapter {
         Ok(())
     }
 
+    /// Answer `Other(symbol)` with the price of a token address.
+    /// EquitX asks by symbol ("XLM", "BTC"); the alias makes it read the very
+    /// same price (and the same demo shock) as Blend reads for that token.
+    pub fn set_alias(env: Env, symbol: Symbol, asset: Address) {
+        admin(&env).require_auth();
+        let key = DataKey::Alias(symbol.clone());
+        env.storage().persistent().set(&key, &asset);
+        env.storage().persistent().extend_ttl(&key, 30 * DAY_IN_LEDGERS, 120 * DAY_IN_LEDGERS);
+        bump(&env);
+        AliasSet { symbol, asset }.publish(&env);
+    }
+
+    pub fn alias(env: Env, symbol: Symbol) -> Option<Address> {
+        env.storage().persistent().get(&DataKey::Alias(symbol))
+    }
+
     pub fn set_max_age(env: Env, max_age: u64) -> Result<(), Error> {
         admin(&env).require_auth();
         if max_age == 0 {
@@ -196,8 +223,9 @@ impl PriceAdapter {
     // ----- SEP-40 -----
 
     pub fn lastprice(env: Env, asset: Asset) -> Option<PriceData> {
-        let Asset::Stellar(addr) = asset else {
-            return None;
+        let addr = match asset {
+            Asset::Stellar(a) => a,
+            Asset::Other(s) => env.storage().persistent().get(&DataKey::Alias(s))?,
         };
         let mut p = Self::reflector_price(env.clone(), addr.clone())?;
         let bps = Self::shock(env, addr) as i128;

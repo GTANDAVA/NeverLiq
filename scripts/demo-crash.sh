@@ -3,6 +3,7 @@
 #
 #   bash scripts/demo-crash.sh A      # pool A: XLM collateral
 #   bash scripts/demo-crash.sh B      # pool B: CETES collateral
+#   bash scripts/demo-crash.sh C      # pool C: EquitX xBTC, XLM collateral (outside rescuer pays in xBTC)
 #   RESCUER=vault|outside  (default vault: the Rescue Vault steps in at its 1 % minimum)
 #
 # Steps: price −24 % → health under 1.10 → auction opens (fee 0 %, +0.05 % per
@@ -17,9 +18,12 @@ LENDER_ID=${LENDER_ID:-arbitre}
 RESCUER=${RESCUER:-vault}
 
 case "${1:-A}" in
-  A) SHIELD=$SHIELD_A; COLL=$XLM;   NAME="XLM" ;;
-  B) SHIELD=$SHIELD_B; COLL=$CETES; NAME="CETES" ;;
-  *) echo "usage: $0 A|B"; exit 1 ;;
+  A) SHIELD=$SHIELD_A; COLL=$XLM;   NAME="XLM";   DEBT=$USDC; DNAME=USDC ;;
+  B) SHIELD=$SHIELD_B; COLL=$CETES; NAME="CETES"; DEBT=$USDC; DNAME=USDC ;;
+  # Pool C reads its own price adapter; the vault holds USDC, so the rescuer
+  # is an outside xBTC holder.
+  C) SHIELD=$SHIELD_C; COLL=$XLM;   NAME="XLM";   DEBT=$XBTC; DNAME=xBTC; ORACLE_ID=$ORACLE_C; RESCUER=outside ;;
+  *) echo "usage: $0 A|B|C"; exit 1 ;;
 esac
 
 view() { stellar contract invoke --id "$1" --source-account "$ADMIN_ID" $NET --send no -- "${@:2}" 2>/dev/null; }
@@ -60,13 +64,15 @@ echo "== Rescue by: $RESCUER"
 if [ "$RESCUER" = "vault" ]; then
   R=$(send "$LENDER_ID" "$VAULT" rescue --shield "$SHIELD")
 else
-  # One-time step for an outside rescuer: allow the engine to pull up to 1,000 USDC.
+  # One-time step for an outside rescuer: allow the engine to pull up to
+  # 1,000 USDC (pools A, B) or 0.01 xBTC (pool C).
   SEQ=$(curl -s https://horizon-testnet.stellar.org/ | grep -oE '"history_latest_ledger": *[0-9]+' | grep -oE '[0-9]+$')
-  send "$LENDER_ID" "$USDC" approve --from "$LENDER" --spender "$ENGINE" \
-    --amount 10000000000 --live_until_ledger $((SEQ + 100000)) >/dev/null
-  R=$(send "$LENDER_ID" "$ENGINE" accept --shield "$SHIELD" --rescuer "$LENDER" --max_fee "$((FEE + 10000))")  # 0.1 % margin: the fee keeps rising while the tx is sent
+  ALLOW=$([ "$DNAME" = "xBTC" ] && echo 100000 || echo 10000000000)
+  send "$LENDER_ID" "$DEBT" approve --from "$LENDER" --spender "$ENGINE" \
+    --amount "$ALLOW" --live_until_ledger $((SEQ + 100000)) >/dev/null
+  R=$(send "$LENDER_ID" "$ENGINE" accept --shield "$SHIELD" --rescuer "$LENDER" --max_fee "$((FEE + 25000))")  # 0.25 % margin: the fee keeps rising while the tx is sent
 fi
-echo "   debt repaid:     $(fmt "$(echo "$R" | field debt_repaid)") USDC"
+echo "   debt repaid:     $(fmt "$(echo "$R" | field debt_repaid)") $DNAME"
 echo "   collateral out:  $(fmt "$(echo "$R" | field collateral_out)") $NAME"
 echo "   fee:             $(fmt $(( $(echo "$R" | field fee) * 100 )))%"
 H=$(view "$ENGINE" health --shield "$SHIELD")

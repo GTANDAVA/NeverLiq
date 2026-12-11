@@ -9,9 +9,12 @@ stellar contract build
 ```
 
 - `contracts/shield`: one borrower's position on a Blend pool; owner keeps full control, the rescue engine can only `rescue`.
-- `contracts/engine`: rescue engine: health, reverse Dutch auction, fee capped below the platform liquidation premium.
+- `contracts/cdp-shield`: the same for an EquitX collateralized debt position (pool C, xBTC backed by XLM).
+- `contracts/engine`: rescue engine: health (Blend or EquitX), reverse Dutch auction, fee capped below what a liquidation would cost.
 - `contracts/vault`: Rescue Vault: pooled USDC that always bids, earns the rescue fees.
-- `contracts/price-feed`: SEP-40 price feed for the testnet demo.
+- `contracts/price-adapter`: SEP-40 adapter over Reflector (see Prices below).
+- `contracts/price-feed`: hand-set SEP-40 price feed (offline demo, `ORACLE=demo`).
+- `vendor/blend`, `vendor/equitx`: the real Blend v2 and EquitX contracts, used in tests and on testnet.
 - `docs/ARCHITECTURE.md`: design and roadmap.
 
 ## Testnet demo
@@ -20,7 +23,14 @@ stellar contract build
 bash scripts/deploy-testnet.sh          # everything, from scratch (Git Bash)
 bash scripts/demo-crash.sh A            # XLM −24 %, the Rescue Vault saves the loan
 RESCUER=outside bash scripts/demo-crash.sh B   # CETES −24 %, an outside rescuer saves it
+bash scripts/demo-crash.sh C            # EquitX xBTC: XLM −24 %, an xBTC holder saves the CDP
 ```
+
+| Pool | Protocol | Collateral → Debt | Liquidation cost avoided |
+|---|---|---|---|
+| A | Blend v2 | XLM → USDC | ~22 % liquidation bonus |
+| B | Blend v2 | CETES → USDC | ~22 % liquidation bonus |
+| C | EquitX | XLM → xBTC | all collateral above the debt (~10 %) |
 
 Addresses of the live deployment: `deployments/testnet.env`.
 
@@ -33,7 +43,7 @@ node e2e/flow.mjs                                 # automated end-to-end run, vi
 
 1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
 2. **Shield**: the app deploys the user's own Shield on Blend pool A. Deposit, borrow and repay are signed with the passkey.
-3. **Rescue market**: live health of each loan, opening of the auction, rising fee, rescue by the vault.
+3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 4. **Rescue Vault**: value, USDC and the collateral received from rescues.
 
 Fees: a small testnet fee-payer account (friendbot) pays the network fee and submits; the passkey only signs the wallet's authorization. In production this is a relayer's job.
@@ -43,5 +53,7 @@ Fees: a small testnet fee-payer account (friendbot) pays the network fee and sub
 Pools and NeverLiq read prices through `contracts/price-adapter`, a SEP-40 adapter over the
 [Reflector](https://reflector.network) testnet oracles: XLM and USDC from the CEX/DEX feed,
 CETES from the MXN rate of the FX feed. Prices older than 15 minutes are refused.
+EquitX asks by symbol (`XLM`, `BTC`): `set_alias` maps a symbol to a token, so pool C reads
+the same Reflector prices (BTC from the CEX/DEX feed).
 For the demo, the admin can apply a public shock (for example −24 %) on top of the live price
 (`set_shock`, visible on-chain and in the app header).

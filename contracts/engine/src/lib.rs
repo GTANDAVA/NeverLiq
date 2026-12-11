@@ -1,7 +1,8 @@
 #![no_std]
 //! NeverLiq rescue engine.
 //!
-//! 1. `health(shield)` reads the Shield's Blend position and the pool oracle.
+//! 1. `health(shield)` reads the Shield's position: a Blend position (pool
+//!    oracle) or an EquitX CDP (EquitX's own prices and minimum ratio).
 //! 2. `open(shield)`: anyone may open a rescue auction once health < trigger.
 //! 3. The rescue fee starts at 0 and rises every ledger (reverse Dutch auction),
 //!    up to a cap that is always **below the lending platform's own
@@ -15,7 +16,7 @@
 
 mod external;
 
-use external::{Asset, OracleClient, PoolClient, Reserve, ShieldClient};
+use external::{Asset, Config, OracleClient, PoolClient, Reserve, ShieldClient, XAssetClient};
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token::TokenClient,
     Address, Env,
@@ -144,7 +145,7 @@ impl Engine {
     /// Health of a Shield's position, as the engine sees it.
     pub fn health(env: Env, shield: Address) -> Result<Health, Error> {
         let cfg = ShieldClient::new(&env, &shield).config();
-        health(&env, &cfg.pool, &shield)
+        health(&env, &shield)
     }
 
     /// Ledger at which the rescue auction on `shield` opened, if any.
@@ -161,7 +162,7 @@ impl Engine {
             return Err(Error::AuctionOpen);
         }
         let cfg = ShieldClient::new(&env, &shield).config();
-        let h = health(&env, &cfg.pool, &shield)?;
+        let h = health(&env, &shield)?;
         if h.hf >= s.trigger_hf {
             return Err(Error::NotAtRisk);
         }
@@ -200,7 +201,7 @@ impl Engine {
         );
         sh.rescue(&rescuer, &q.debt_repaid, &q.collateral_out);
 
-        let after = health(&env, &cfg.pool, &shield)?;
+        let after = health(&env, &shield)?;
         if after.hf < s.trigger_hf {
             return Err(Error::RescueTooSmall);
         }
@@ -225,7 +226,7 @@ impl Engine {
             return Err(Error::NoAuction);
         }
         let cfg = ShieldClient::new(&env, &shield).config();
-        if health(&env, &cfg.pool, &shield)?.hf < settings(&env).trigger_hf {
+        if health(&env, &shield)?.hf < settings(&env).trigger_hf {
             return Err(Error::StillAtRisk);
         }
         env.storage().persistent().remove(&key);
@@ -277,7 +278,7 @@ fn value(amount: i128, p7: i128, decimals: u32) -> i128 {
     amount * p7 / pow10(decimals)
 }
 
-fn health(env: &Env, pool_id: &Address, account: &Address) -> Result<Health, Error> {
+fn blend_health(env: &Env, pool_id: &Address, account: &Address) -> Result<Health, Error> {
     let pool = PoolClient::new(env, pool_id);
     let oracle = OracleClient::new(env, &pool.get_config().oracle);
     let list = pool.get_reserve_list();
@@ -323,7 +324,7 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
         .get(&DataKey::Auction(shield.clone()))
         .ok_or(Error::NoAuction)?;
     let cfg = ShieldClient::new(env, shield).config();
-    let h = health(env, &cfg.pool, shield)?;
+    let h = health(env, shield)?;
     if h.hf >= s.trigger_hf {
         return Err(Error::NotAtRisk);
     }
@@ -336,14 +337,7 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
     // Size: repay R (value) of debt and take R × (1 + fee) of collateral so that
     //   (C − R(1+fee)·cf) ÷ (L − R÷lf) = target
     //   R = (target·L − C) ÷ (target÷lf − (1+fee)·cf)
-    let pool = PoolClient::new(env, &cfg.pool);
-    let oracle = OracleClient::new(env, &pool.get_config().oracle);
-    let rc = pool.get_reserve(&cfg.collateral);
-    let rd = pool.get_reserve(&cfg.debt);
-    let pc = price7(env, &oracle, &cfg.collateral)?;
-    let pd = price7(env, &oracle, &cfg.debt)?;
-    let cf = rc.config.c_factor as i128;
-    let lf = rd.config.l_factor as i128;
+    let Params { pc, pd, cf, lf, c_dec, d_dec, debt_amount } = params(env, shield, &cfg)?;
 
     let num = s.target_hf * h.liability / S7 - h.collateral;
     let den = s.target_hf * S7 / lf - (S7 + fee) * cf / S7;
@@ -353,21 +347,14 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
     let mut r_value = num * S7 / den + 1;
 
     // Never repay more than the whole debt.
-    let d_tokens = pool
-        .get_positions(shield)
-        .liabilities
-        .get(rd.config.index)
-        .unwrap_or(0);
-    let debt_amount = (d_tokens * rd.data.d_rate + S12 - 1) / S12;
-    let debt_value = value(debt_amount, pd, rd.config.decimals);
+    let debt_value = value(debt_amount, pd, d_dec);
     if r_value > debt_value {
         r_value = debt_value;
     }
 
-    let dd = pow10(rd.config.decimals);
-    let debt_repaid = (r_value * dd + pd - 1) / pd;
-    let collateral_out =
-        debt_repaid * pd * (S7 + fee) * pow10(rc.config.decimals) / (dd * S7 * pc);
+    let dd = pow10(d_dec);
+    let debt_repaid = core::cmp::min((r_value * dd + pd - 1) / pd, debt_amount);
+    let collateral_out = debt_repaid * pd * (S7 + fee) * pow10(c_dec) / (dd * S7 * pc);
 
     Ok(Quote {
         fee,
@@ -378,5 +365,112 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
     })
 }
 
+// ----- protocols -----
+
+/// Shield kinds (`kind()` on the Shield; Shields without it are Blend).
+const KIND_BLEND: u32 = 0;
+const KIND_EQUITX: u32 = 1;
+
+fn kind(env: &Env, shield: &Address) -> u32 {
+    match ShieldClient::new(env, shield).try_kind() {
+        Ok(Ok(k)) => k,
+        _ => KIND_BLEND,
+    }
+}
+
+/// Health of any Shield, whatever the lending protocol behind it.
+fn health(env: &Env, shield: &Address) -> Result<Health, Error> {
+    let cfg = ShieldClient::new(env, shield).config();
+    match kind(env, shield) {
+        KIND_EQUITX => cdp_health(env, &cfg.pool, shield),
+        _ => blend_health(env, &cfg.pool, shield),
+    }
+}
+
+/// What a rescue needs to size itself: prices (7 decimals), factors,
+/// token decimals and the current debt in tokens.
+struct Params {
+    pc: i128,
+    pd: i128,
+    cf: i128,
+    lf: i128,
+    c_dec: u32,
+    d_dec: u32,
+    debt_amount: i128,
+}
+
+fn params(env: &Env, shield: &Address, cfg: &Config) -> Result<Params, Error> {
+    if kind(env, shield) == KIND_EQUITX {
+        let x = XAssetClient::new(env, &cfg.pool);
+        let cdp = x.cdp(shield);
+        return Ok(Params {
+            pc: cdp_price(&x, true)?,
+            pd: cdp_price(&x, false)?,
+            cf: cdp_cf(&x),
+            lf: S7,
+            c_dec: TokenClient::new(env, &cfg.collateral).decimals(),
+            d_dec: TokenClient::new(env, &cfg.debt).decimals(),
+            debt_amount: cdp.asset_lent,
+        });
+    }
+    let pool = PoolClient::new(env, &cfg.pool);
+    let oracle = OracleClient::new(env, &pool.get_config().oracle);
+    let rc = pool.get_reserve(&cfg.collateral);
+    let rd = pool.get_reserve(&cfg.debt);
+    let d_tokens = pool.get_positions(shield).liabilities.get(rd.config.index).unwrap_or(0);
+    Ok(Params {
+        pc: price7(env, &oracle, &cfg.collateral)?,
+        pd: price7(env, &oracle, &cfg.debt)?,
+        cf: rc.config.c_factor as i128,
+        lf: rd.config.l_factor as i128,
+        c_dec: rc.config.decimals,
+        d_dec: rd.config.decimals,
+        debt_amount: (d_tokens * rd.data.d_rate + S12 - 1) / S12,
+    })
+}
+
+/// EquitX: a CDP can be frozen and liquidated under its minimum ratio (MCR,
+/// e.g. 110 %). Seen like Blend: collateral factor = 1 ÷ MCR, liability
+/// factor = 1, so health 1.0 = ratio at the MCR.
+fn cdp_cf(x: &XAssetClient) -> i128 {
+    S7 * 10_000 / x.minimum_collateralization_ratio() as i128
+}
+
+/// XLM (`collateral = true`) or xAsset price, as EquitX itself reads it.
+fn cdp_price(x: &XAssetClient, collateral: bool) -> Result<i128, Error> {
+    let (p, dec) = if collateral {
+        (x.try_lastprice_xlm(), x.try_decimals_xlm_feed())
+    } else {
+        (x.try_lastprice_asset(), x.try_decimals_asset_feed())
+    };
+    match (p, dec) {
+        (Ok(Ok(p)), Ok(Ok(dec))) if p.price > 0 => Ok(p.price * S7 / pow10(dec)),
+        _ => Err(Error::NoPrice),
+    }
+}
+
+fn cdp_health(env: &Env, xasset: &Address, shield: &Address) -> Result<Health, Error> {
+    let x = XAssetClient::new(env, xasset);
+    let cdp = x.cdp(shield);
+    let mcr = x.minimum_collateralization_ratio() as i128;
+    // XLM always has 7 decimals; the xAsset tells its own.
+    let raw_c = value(cdp.xlm_deposited, cdp_price(&x, true)?, 7);
+    let raw_l = value(cdp.asset_lent, cdp_price(&x, false)?, TokenClient::new(env, xasset).decimals());
+    let eff_c = raw_c * cdp_cf(&x) / S7;
+    let hf = if raw_l == 0 { i128::MAX } else { eff_c * S7 / raw_l };
+    // On liquidation the stability pool takes all the XLM: the borrower loses
+    // what is above the debt, about MCR − 100 % of the debt (10 % at 110 %).
+    let liq_premium = (mcr - 10_000) * S7 / 10_000;
+    Ok(Health {
+        collateral: eff_c,
+        liability: raw_l,
+        hf,
+        liq_premium,
+    })
+}
+
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod test_equitx;

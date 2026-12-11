@@ -19,7 +19,10 @@ pub struct Config {
 #[contractclient(name = "ShieldClient")]
 pub trait ShieldAccount {
     fn config(env: Env) -> Config;
-    fn rescue(env: Env, rescuer: Address, debt_repaid: i128, collateral_out: i128) -> Positions;
+    /// 0 = Blend position, 1 = EquitX CDP. Shields without it are Blend.
+    fn kind(env: Env) -> u32;
+    /// Returns the new position (Blend) or CDP (EquitX): read as a raw value.
+    fn rescue(env: Env, rescuer: Address, debt_repaid: i128, collateral_out: i128) -> soroban_sdk::Val;
 }
 
 // ----- Blend v2 pool -----
@@ -111,4 +114,46 @@ pub struct PriceData {
 pub trait Oracle {
     fn lastprice(env: Env, asset: Asset) -> Option<PriceData>;
     fn decimals(env: Env) -> u32;
+}
+
+// ----- EquitX xAsset (collateralized debt positions) -----
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CDPStatus {
+    Open,
+    Insolvent,
+    Frozen,
+    Closed,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Interest {
+    pub amount: i128,
+    pub paid: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CDPContract {
+    pub accrued_interest: Interest,
+    pub asset_lent: i128,
+    pub collateralization_ratio: u32,
+    pub last_interest_time: u64,
+    pub lender: Address,
+    pub status: CDPStatus,
+    pub xlm_deposited: i128,
+}
+
+#[allow(dead_code)]
+#[contractclient(name = "XAssetClient")]
+pub trait XAsset {
+    fn cdp(env: Env, lender: Address) -> CDPContract;
+    fn lastprice_xlm(env: Env) -> PriceData;
+    fn lastprice_asset(env: Env) -> PriceData;
+    fn decimals_xlm_feed(env: Env) -> u32;
+    fn decimals_asset_feed(env: Env) -> u32;
+    /// Basis points (11000 = 110 %).
+    fn minimum_collateralization_ratio(env: Env) -> u32;
 }

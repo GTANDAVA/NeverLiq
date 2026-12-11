@@ -97,6 +97,12 @@ impl Shield {
         load(&env)
     }
 
+    /// Which protocol this Shield holds a position on, for the engine:
+    /// 0 = Blend (the EquitX Shield answers 1).
+    pub fn kind(_env: Env) -> u32 {
+        0
+    }
+
     /// The position on Blend (b-tokens / d-tokens by reserve index).
     pub fn positions(env: Env) -> Positions {
         let cfg = load(&env);

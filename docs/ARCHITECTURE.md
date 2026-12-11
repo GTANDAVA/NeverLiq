@@ -95,7 +95,7 @@ borrower **never pays more than a liquidation**.
 |---|---|---|---|
 | A | Blend (own testnet pool) | XLM → USDC | core |
 | B | Blend (own testnet pool) | CETES (test token mirroring Etherfuse CETES) → USDC | core |
-| C | EquitX (redeployed on testnet) | XLM → xBTC | stretch |
+| C | EquitX (mainnet code redeployed on testnet) | XLM → xBTC | done |
 
 A price feed we control on testnet lets us drop the price live and show the
 rescue happening before the liquidation.
@@ -114,11 +114,13 @@ rescue happening before the liquidation.
 3. Rescue Vault.
 4. Testnet deploy: pools A and B, price drop script, end-to-end rescue.
 5. Reflector wiring, passkey front end.
-6. EquitX adapter (pool C).
+6. EquitX adapter (pool C). Done.
 7. Trustless Work (optional).
 
 ## 8b. Later improvements
 
+- Rescue Vault for pool C: hold xBTC too (or buy it on a DEX at rescue time),
+  so the vault also rescues EquitX loans.
 - Rescue Vault: right after each rescue, swap the collateral it received
   (XLM, CETES…) back to USDC on a Stellar DEX (e.g. Soroswap), so depositors
   are not exposed to the collateral price after the rescue.
@@ -176,3 +178,25 @@ rescue happening before the liquidation.
   - Pool B: [CCBUSNYECTMKQZKDKB5YWIF6XQRV3OJHWICJTQC26IPJNZ7HRH4FUADR](https://stellar.expert/explorer/testnet/contract/CCBUSNYECTMKQZKDKB5YWIF6XQRV3OJHWICJTQC26IPJNZ7HRH4FUADR)
   - Engine: [CBMRRQNG2WYMWUK2GJFU3NXTI4UGAIBMU4S33R4QLUY3HKQQ5APXB6CC](https://stellar.expert/explorer/testnet/contract/CBMRRQNG2WYMWUK2GJFU3NXTI4UGAIBMU4S33R4QLUY3HKQQ5APXB6CC)
   - Vault: [CAJXKZZGQJ3IKJ32GBCXYOCULZWK6ZCAFU247TBPXW2D63PHR7Y4A5UL](https://stellar.expert/explorer/testnet/contract/CAJXKZZGQJ3IKJ32GBCXYOCULZWK6ZCAFU247TBPXW2D63PHR7Y4A5UL)
+- **Block 6 done**: pool C, EquitX xBTC (XLM collateral, xBTC debt).
+  - EquitX xAsset contract: the exact code live on mainnet, fetched unchanged
+    (`vendor/equitx`, Apache 2.0), redeployed on testnet with a 110 % minimum
+    ratio and no interest. It reads XLM and BTC by symbol: `price-adapter` now
+    answers `Other(symbol)` through `set_alias` (same Reflector price, same demo shock).
+  - `contracts/cdp-shield`: the borrower's CDP held by a Shield (open, add or
+    withdraw XLM, borrow, repay; `rescue` for the engine only). 5 tests against
+    the real EquitX code.
+  - Engine: reads both kinds of Shield (`kind()`: 0 Blend, 1 EquitX). An EquitX
+    CDP is seen like a Blend position with collateral factor = 1 ÷ minimum ratio
+    and liability factor = 1, so health 1.0 = the EquitX liquidation line and the
+    same rescue formula applies. Liquidation cost on EquitX: all the XLM goes to
+    the stability pool, i.e. the borrower loses what is above the debt (about 10 %
+    at 110 %): fee cap = min(5 %, half of 10 %) = 5 %. 12 engine tests.
+  - The vault holds USDC, so pool C is rescued by xBTC holders (outside rescuers).
+    Live: XLM −24 %, health 1.065 → 1.250, fee 1.4 %, 0.0028 xBTC repaid for
+    1,466 XLM. Same again from the web app ("Rescue with xBTC"): 1.07 → 1.25.
+  - xBTC: [](https://stellar.expert/explorer/testnet/contract/)
+  - Pool C price adapter: [](https://stellar.expert/explorer/testnet/contract/)
+  - Shield C: [](https://stellar.expert/explorer/testnet/contract/)
+  - Engine: [](https://stellar.expert/explorer/testnet/contract/)
+  - Vault: [](https://stellar.expert/explorer/testnet/contract/)

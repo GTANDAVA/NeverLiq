@@ -11,3 +11,4 @@ doctest = false
 [dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 price-feed = { path = "../contracts/price-feed" }
+price-adapter = { path = "../contracts/price-adapter" }

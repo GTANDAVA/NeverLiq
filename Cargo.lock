@@ -273,6 +273,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "cdp-shield"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+ "testkit",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -674,6 +682,7 @@ dependencies = [
 name = "engine"
 version = "0.1.0"
 dependencies = [
+ "cdp-shield",
  "shield",
  "soroban-sdk",
  "testkit",
@@ -1882,6 +1891,7 @@ dependencies = [
 name = "testkit"
 version = "0.1.0"
 dependencies = [
+ "price-adapter",
  "price-feed",
  "soroban-sdk",
 ]

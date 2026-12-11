@@ -81,7 +81,13 @@ async function renderPrices() {
       }
     }),
   );
-  $("prices").innerHTML = `<span class="muted">Reflector</span> ${parts.join("")}`;
+  // Pool C (EquitX) reads BTC and XLM by symbol through its own adapter.
+  const btc = await read(NL.ORACLE_C, "lastprice", { asset: { tag: "Other", values: ["BTC"] } })
+    .then((p: any) => `<span class="pill" title="Reflector BTC, used by EquitX xBTC (pool C)">BTC <b>$${fmt(p.price, 0)}</b></span>`)
+    .catch(() => `<span class="pill">BTC n/a</span>`);
+  const xlmC = await read<number>(NL.ORACLE_C, "shock", { asset: NL.XLM }).catch(() => 0);
+  const shockC = Number(xlmC) > 0 ? `<span class="pill shock">pool C XLM · demo shock −${Number(xlmC) / 100}%</span>` : "";
+  $("prices").innerHTML = `<span class="muted">Reflector</span> ${parts.join("")}${btc}${shockC}`;
 }
 
 // ---------------------------------------------------------------- wallet
@@ -254,10 +260,11 @@ async function explain<T>(codes: Record<number, string>, fn: () => Promise<T>): 
 }
 
 async function renderMarket() {
-  const shields: { label: string; id: string }[] = [
+  const shields = [
     { label: "Demo loan · XLM (pool A)", id: NL.SHIELD_A },
     { label: "Demo loan · CETES (pool B)", id: NL.SHIELD_B },
-  ];
+    { label: "Demo loan · xBTC on EquitX (pool C)", id: NL.SHIELD_C, xbtc: true },
+  ] as { label: string; id: string; xbtc?: boolean }[];
   // Every Shield created in this browser, even before the passkey reconnects.
   for (const k of Object.keys(localStorage).filter((k) => k.startsWith("neverliq:shield:"))) {
     const mine = wallet !== undefined && k === shieldKey(wallet);
@@ -282,10 +289,16 @@ async function renderMarket() {
       let action = "";
       if (auction !== undefined && auction !== null) {
         const q = await read(NL.ENGINE, "quote", { shield: s.id }).catch(() => undefined);
+        const unit = s.xbtc ? "xBTC" : "USDC";
         status = q
-          ? `auction open · fee <b>${fmt(BigInt(q.fee) * 100n, 2)} %</b> (cap ${fmt(BigInt(q.fee_cap) * 100n, 2)} %)<br><span class="muted">repay ${fmt(q.debt_repaid)} USDC → get ${fmt(q.collateral_out)} collateral</span>`
+          ? `auction open · fee <b>${fmt(BigInt(q.fee) * 100n, 2)} %</b> (cap ${fmt(BigInt(q.fee_cap) * 100n, 2)} %)<br><span class="muted">repay ${fmt(q.debt_repaid, s.xbtc ? 7 : 2)} ${unit} → get ${fmt(q.collateral_out)} XLM${s.xbtc ? "" : " / collateral"}</span>`
           : "auction open";
-        if (q && BigInt(q.fee) < minFee) {
+        if (s.xbtc) {
+          // The vault holds USDC: an xBTC holder rescues pool C (demo rescuer on the dev server).
+          action = location.hostname === "localhost" || location.hostname === "127.0.0.1"
+            ? `<button class="good" data-rescue-xbtc="${s.id}">Rescue with xBTC</button>`
+            : `<span class="muted">open to any xBTC holder</span>`;
+        } else if (q && BigInt(q.fee) < minFee) {
           // The vault only steps in from its minimum fee: show when, not a button that fails.
           const secs = Number((minFee - BigInt(q.fee) + step - 1n) / step) * 5;
           action = `<span class="muted">Vault steps in at ${fmt(minFee * 100n, 0)} %<br>in ~${secs} s</span>`;
@@ -301,7 +314,8 @@ async function renderMarket() {
   );
   $("market").innerHTML = `
     <p class="muted">Anyone can open an auction for a loan under health ${trigger.toFixed(2)}. The fee starts at 0 % and rises
-      every ledger (~5 s) until a rescuer accepts. It is capped at 5 % and at half of Blend's liquidation bonus.</p>
+      every ledger (~5 s) until a rescuer accepts. It is capped at 5 % and at half of what a liquidation would cost
+      (Blend: liquidation bonus; EquitX: the borrower loses all collateral, about 10 % above the debt).</p>
     <table><tr><th>Loan</th><th>Health</th><th>Status</th><th></th></tr>${rows.join("")}</table>`;
   document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(
     (b) =>
@@ -316,6 +330,15 @@ async function renderMarket() {
         act("Vault rescue", () =>
           explain(VAULT_ERRORS, async () => submitAssembled(await build(NL.VAULT, "rescue", { shield: b.dataset.rescue }))),
         )),
+  );
+  document.querySelectorAll<HTMLButtonElement>("[data-rescue-xbtc]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        act("xBTC rescue", async () => {
+          const r = await fetch(`/api/rescue-xbtc?shield=${b.dataset.rescueXbtc}`, { method: "POST" });
+          const j = await r.json();
+          if (!j.ok) throw new Error(j.error);
+        })),
   );
 }
 
@@ -366,7 +389,7 @@ async function refresh() {
   if (busy) document.querySelectorAll("button").forEach((b) => (b.disabled = true));
 }
 
-$("links").innerHTML = `Pools ${link(NL.POOL_A, "A")} ${link(NL.POOL_B, "B")}`;
+$("links").innerHTML = `Pools ${link(NL.POOL_A, "A")} ${link(NL.POOL_B, "B")} ${link(NL.XBTC, "C (xBTC)")}`;
 setupDemo();
 refresh();
 setInterval(() => !busy && refresh(), 10_000);

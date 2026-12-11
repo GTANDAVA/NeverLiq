@@ -92,7 +92,7 @@ fn stale_or_unknown_prices_are_refused() {
     assert_eq!(w.adapter.lastprice(&Asset::Stellar(w.xlm.clone())), None);
     let unknown = Address::generate(&w.env);
     assert_eq!(w.adapter.lastprice(&Asset::Stellar(unknown)), None);
-    assert_eq!(w.adapter.lastprice(&Asset::Other(Symbol::new(&w.env, "XLM"))), None);
+    assert_eq!(w.adapter.lastprice(&Asset::Other(Symbol::new(&w.env, "XLM"))), None); // no alias set
 }
 
 #[test]
@@ -104,4 +104,15 @@ fn only_admin_changes_routes_and_shocks() {
         .adapter
         .try_set_route(&w.xlm, &w.reflector.address, &Symbol::new(&w.env, "BTC"), &1_0000000)
         .is_err());
+}
+
+#[test]
+fn symbol_alias_reads_the_same_price_and_shock() {
+    let w = setup();
+    let xlm_sym = Symbol::new(&w.env, "XLM");
+    assert_eq!(w.adapter.lastprice(&Asset::Other(xlm_sym.clone())), None);
+    w.adapter.set_alias(&xlm_sym, &w.xlm);
+    assert_eq!(w.adapter.lastprice(&Asset::Other(xlm_sym.clone())).unwrap().price, 0_1177000);
+    w.adapter.set_shock(&w.xlm, &2_400);
+    assert_eq!(w.adapter.lastprice(&Asset::Other(xlm_sym)).unwrap().price, 0_0894520);
 }
