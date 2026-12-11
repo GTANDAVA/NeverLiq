@@ -249,6 +249,12 @@ const VAULT_ERRORS: Record<number, string> = {
   7: "no fresh Reflector price right now, try again in a minute",
 };
 
+const PLEDGE_ERRORS: Record<number, string> = {
+  3: "this pledge was already used or taken back",
+  5: "the auction fee is still under the backer's minimum, wait a few seconds",
+  6: "this rescue needs more USDC than the pledge holds",
+};
+
 /** Turn "Error(Contract, #4)" into a sentence a user understands. */
 async function explain<T>(codes: Record<number, string>, fn: () => Promise<T>): Promise<T> {
   try {
@@ -270,9 +276,10 @@ async function renderMarket() {
     const mine = wallet !== undefined && k === shieldKey(wallet);
     shields.unshift({ label: mine ? "Your loan · XLM" : "Loan from this browser · XLM", id: localStorage.getItem(k)! });
   }
-  const [settings, limits] = await Promise.all([
+  const [settings, limits, pledges] = await Promise.all([
     read(NL.ENGINE, "settings").catch(() => undefined),
     read(NL.VAULT, "limits").catch(() => undefined),
+    openPledges().catch(() => [] as Pledge[]),
   ]);
   const minFee = limits ? BigInt(limits.min_fee) : 100_000n; // vault minimum fee, 7 decimals
   const step = settings ? BigInt(settings.fee_step) : 5_000n; // fee rise per ledger (~5 s)
@@ -298,10 +305,20 @@ async function renderMarket() {
           action = location.hostname === "localhost" || location.hostname === "127.0.0.1"
             ? `<button class="good" data-rescue-xbtc="${s.id}">Rescue with xBTC</button>`
             : `<span class="muted">open to any xBTC holder</span>`;
+        } else if (q && pledges.find((p) => BigInt(q.fee) >= p.minFee && p.capacity >= BigInt(q.debt_repaid))) {
+          // A backer's pledge (Trustless Work escrow) is ready at this fee.
+          const p = pledges.find((p) => BigInt(q.fee) >= p.minFee && p.capacity >= BigInt(q.debt_repaid))!;
+          action = `<button class="good" data-pledge="${p.escrow}" data-shield="${s.id}">Rescue with a pledge</button>`;
+          if (BigInt(q.fee) >= minFee) action += ` <button class="good" data-rescue="${s.id}">Vault</button>`;
         } else if (q && BigInt(q.fee) < minFee) {
-          // The vault only steps in from its minimum fee: show when, not a button that fails.
-          const secs = Number((minFee - BigInt(q.fee) + step - 1n) / step) * 5;
-          action = `<span class="muted">Vault steps in at ${fmt(minFee * 100n, 0)} %<br>in ~${secs} s</span>`;
+          // Pledges and the vault only step in from their minimum fee: show when, not a button that fails.
+          const when = (min: bigint) => Number((min - BigInt(q.fee) + step - 1n) / step) * 5;
+          const pledge = pledges
+            .filter((p) => p.minFee < minFee && p.capacity >= BigInt(q.debt_repaid))
+            .sort((a, b) => Number(a.minFee - b.minFee))[0];
+          action = pledge
+            ? `<span class="muted">Pledge steps in at ${fmt(pledge.minFee * 100n, 2)} % in ~${when(pledge.minFee)} s<br>Vault at ${fmt(minFee * 100n, 0)} % in ~${when(minFee)} s</span>`
+            : `<span class="muted">Vault steps in at ${fmt(minFee * 100n, 0)} %<br>in ~${when(minFee)} s</span>`;
         } else {
           action = `<button class="good" data-rescue="${s.id}">Rescue with the Vault</button>`;
         }
@@ -329,6 +346,15 @@ async function renderMarket() {
       (b.onclick = () =>
         act("Vault rescue", () =>
           explain(VAULT_ERRORS, async () => submitAssembled(await build(NL.VAULT, "rescue", { shield: b.dataset.rescue }))),
+        )),
+  );
+  document.querySelectorAll<HTMLButtonElement>("[data-pledge]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        act("Pledge rescue (Trustless Work escrow released)", () =>
+          explain(PLEDGE_ERRORS, async () =>
+            submitAssembled(await build(NL.PLEDGE_DESK, "rescue", { escrow: b.dataset.pledge, shield: b.dataset.shield })),
+          ),
         )),
   );
   document.querySelectorAll<HTMLButtonElement>("[data-rescue-xbtc]").forEach(
@@ -366,6 +392,46 @@ async function renderVault() {
     <span class="muted">Vault ${link(NL.VAULT)} · Engine ${link(NL.ENGINE)} · Price adapter ${link(NL.ORACLE_ID)}</span>`;
 }
 
+// ---------------------------------------------------------------- pledges
+
+type Pledge = { escrow: string; backer: string; minFee: bigint; capacity: bigint };
+
+async function openPledges(): Promise<Pledge[]> {
+  if (!NL.PLEDGE_DESK) return [];
+  const escrows: string[] = await read(NL.PLEDGE_DESK, "open").catch(() => []);
+  return Promise.all(
+    escrows.map(async (escrow) => {
+      const [p, capacity] = await Promise.all([
+        read(NL.PLEDGE_DESK, "pledge", { escrow }),
+        read(NL.PLEDGE_DESK, "capacity", { escrow }),
+      ]);
+      return { escrow, backer: p.backer, minFee: BigInt(p.min_fee), capacity: BigInt(capacity) };
+    }),
+  );
+}
+
+async function renderPledges() {
+  const pledges = await openPledges();
+  const total = pledges.reduce((s, p) => s + p.capacity, 0n);
+  const rows = pledges
+    .map(
+      (p) =>
+        `<tr><td>${link(p.escrow)}</td><td>${link(p.backer)}</td><td>${fmt(p.capacity)} USDC</td><td>from ${fmt(p.minFee * 100n, 2)} %</td></tr>`,
+    )
+    .join("");
+  $("pledges").innerHTML = `
+    <p class="muted">A backer promises to rescue a loan and proves it: their USDC sits in a
+      <a href="https://www.trustlesswork.com" target="_blank" rel="noopener">Trustless Work</a> escrow that only NeverLiq can release,
+      and only to rescue a loan. Pledges step in from their own minimum fee (often below the vault's 1 %);
+      the backer receives the collateral. A backer can take the pledge back at any time.</p>
+    <div class="grid">
+      <div class="stat"><span>Open pledges</span><b>${pledges.length}</b></div>
+      <div class="stat"><span>Ready for rescues</span><b>${fmt(total)} USDC</b></div>
+    </div>
+    ${pledges.length ? `<table><tr><th>Escrow</th><th>Backer</th><th>Ready</th><th>Rescues</th></tr>${rows}</table>` : ""}
+    <span class="muted">Pledge desk ${link(NL.PLEDGE_DESK)}</span>`;
+}
+
 // ---------------------------------------------------------------- demo
 
 function setupDemo() {
@@ -385,7 +451,7 @@ function setupDemo() {
 // ---------------------------------------------------------------- loop
 
 async function refresh() {
-  await Promise.all([renderPrices(), renderWallet(), renderLoan(), renderMarket(), renderVault()]).catch(console.error);
+  await Promise.all([renderPrices(), renderWallet(), renderLoan(), renderMarket(), renderVault(), renderPledges()]).catch(console.error);
   if (busy) document.querySelectorAll("button").forEach((b) => (b.disabled = true));
 }
 

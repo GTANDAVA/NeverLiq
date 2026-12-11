@@ -5,3 +5,4 @@ target/
 !.env.example
 **/test_snapshots/
 deployments/.reuse.env
+vendor/trustless-work/*.wasm

@@ -105,7 +105,7 @@ rescue happening before the liquidation.
 - **Reflector** — prices (must-have).
 - **Passkey Kit / Smart Wallets** — seedless onboarding; the passkey owns the
   Shield account (must-have).
-- **Trustless Work** — escrow for outside rescuers' bids (optional).
+- **Trustless Work**: escrow for outside rescuers' pledges (done, block 7).
 
 ## 8. Build order
 
@@ -115,7 +115,7 @@ rescue happening before the liquidation.
 4. Testnet deploy: pools A and B, price drop script, end-to-end rescue.
 5. Reflector wiring, passkey front end.
 6. EquitX adapter (pool C). Done.
-7. Trustless Work (optional).
+7. Trustless Work (optional): Rescue Pledges. Done.
 
 ## 8b. Later improvements
 
@@ -200,3 +200,23 @@ rescue happening before the liquidation.
   - Shield C: [](https://stellar.expert/explorer/testnet/contract/)
   - Engine: [](https://stellar.expert/explorer/testnet/contract/)
   - Vault: [](https://stellar.expert/explorer/testnet/contract/)
+- **Block 7 done**: Rescue Pledges in Trustless Work escrows.
+  - A backer (outside rescuer) proves they will rescue: their USDC sits in a
+    Trustless Work single-release escrow whose approver, release signer,
+    receiver and dispute resolver are the NeverLiq pledge desk
+    (`contracts/pledge`). The money can only leave to rescue a loan, or back
+    to the backer.
+  - `rescue(escrow, shield)`: anyone can call it once the auction fee reached the
+    backer's minimum (0.5 % in the demo, below the vault's 1 %). The desk approves
+    the milestone "rescue a NeverLiq loan", releases the escrow to itself, rescues
+    through the engine, and sends the collateral and the unused USDC to the backer.
+  - `cancel(escrow)`: the backer opens a dispute, the desk resolves it, all the
+    balance goes back to the backer. Trustless Work keeps 0.3 % in both cases.
+  - Trustless Work's own escrow code, already on testnet, is used unchanged:
+    escrows are deployed from its code hash. Its repository has no license file,
+    so the compiled code is not stored here (`scripts/fetch-vendor.sh` fetches it
+    for the tests). 5 tests against that real code.
+  - Live: pledge of 500 USDC, XLM −24 %, health 1.09 → 1.25 at 0.65 %; the backer
+    received 486 XLM + the unused USDC. Same from the web app ("Rescue with a
+    pledge", 1.064 → 1.250). Cancel live: 498.50 USDC back to the backer.
+  - Pledge desk: [CCC5BJMK32BMKBTAEADYSALE22L7PPXNX5DWUTTJ6JO6BIIHFUXZ2SPX](https://stellar.expert/explorer/testnet/contract/CCC5BJMK32BMKBTAEADYSALE22L7PPXNX5DWUTTJ6JO6BIIHFUXZ2SPX)

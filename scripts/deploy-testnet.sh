@@ -216,6 +216,14 @@ VAULT=$(stellar contract deploy --wasm $W/vault.wasm --source-account "$ADMIN" $
 save VAULT "$VAULT"
 inv "$LENDER" "$VAULT" deposit --from "$A_LENDER" --amount 30000000000 >/dev/null 2>&1
 
+# Rescue Pledges: backers' USDC held in Trustless Work escrows (scripts/pledge-demo.sh).
+# TW_FEE_TO receives Trustless Work's 0.3 % on testnet (set it to Trustless Work's
+# own fee address for real use).
+log "Pledge desk (Trustless Work escrows)"
+PLEDGE_DESK=$(stellar contract deploy --wasm $W/pledge.wasm --source-account "$ADMIN" $NET --alias nl-pledge -- \
+  --admin "$A_ADMIN" --engine "$ENGINE" --usdc "$USDC" --trustless_work_fee_to "${TW_FEE_TO:-$A_ADMIN}" 2>/dev/null | tail -1)
+save PLEDGE_DESK "$PLEDGE_DESK"
+
 log "Shield accounts of the borrower"
 H_SHIELD=$(stellar contract upload --wasm $W/shield.wasm --source-account "$ADMIN" $NET 2>/dev/null | tail -1)
 save H_SHIELD "$H_SHIELD"   # the web app deploys new Shields from this hash

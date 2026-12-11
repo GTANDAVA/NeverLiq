@@ -4,6 +4,7 @@ Liquidation protection for Stellar loans: rescuers bid to save your position, yo
 ## Build and test
 
 ```
+bash scripts/fetch-vendor.sh   # once: Trustless Work escrow code, read from testnet
 cargo test
 stellar contract build
 ```
@@ -12,6 +13,7 @@ stellar contract build
 - `contracts/cdp-shield`: the same for an EquitX collateralized debt position (pool C, xBTC backed by XLM).
 - `contracts/engine`: rescue engine: health (Blend or EquitX), reverse Dutch auction, fee capped below what a liquidation would cost.
 - `contracts/vault`: Rescue Vault: pooled USDC that always bids, earns the rescue fees.
+- `contracts/pledge`: Rescue Pledges: a backer's USDC locked in a [Trustless Work](https://www.trustlesswork.com) escrow, released only to rescue a loan.
 - `contracts/price-adapter`: SEP-40 adapter over Reflector (see Prices below).
 - `contracts/price-feed`: hand-set SEP-40 price feed (offline demo, `ORACLE=demo`).
 - `vendor/blend`, `vendor/equitx`: the real Blend v2 and EquitX contracts, used in tests and on testnet.
@@ -24,6 +26,7 @@ bash scripts/deploy-testnet.sh          # everything, from scratch (Git Bash)
 bash scripts/demo-crash.sh A            # XLM −24 %, the Rescue Vault saves the loan
 RESCUER=outside bash scripts/demo-crash.sh B   # CETES −24 %, an outside rescuer saves it
 bash scripts/demo-crash.sh C            # EquitX xBTC: XLM −24 %, an xBTC holder saves the CDP
+bash scripts/pledge-demo.sh             # a 500 USDC pledge in a Trustless Work escrow saves pool A
 ```
 
 | Pool | Protocol | Collateral → Debt | Liquidation cost avoided |
@@ -45,6 +48,25 @@ node e2e/flow.mjs                                 # automated end-to-end run, vi
 2. **Shield**: the app deploys the user's own Shield on Blend pool A. Deposit, borrow and repay are signed with the passkey.
 3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 4. **Rescue Vault**: value, USDC and the collateral received from rescues.
+5. **Rescue Pledges**: open pledges and the USDC each Trustless Work escrow holds; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
+
+## Rescue Pledges: Trustless Work
+
+Who rescues first? The auction fee rises every ledger: a backer's pledge steps in from
+its own minimum (0.5 % in the demo), the vault from 1 %, so the borrower pays the lowest fee
+someone accepts. A pledge is a [Trustless Work](https://www.trustlesswork.com) single-release
+escrow, created from Trustless Work's own code on testnet:
+
+| Escrow role | Who |
+|---|---|
+| service provider | the backer |
+| approver, release signer, receiver, dispute resolver | the NeverLiq pledge desk |
+| platform (fee 0) | the NeverLiq admin |
+| milestone | "Rescue a NeverLiq loan" |
+
+The desk registers only escrows built this way, so the USDC can leave in two ways only:
+a rescue (milestone approved, escrow released, collateral to the backer) or the backer's
+cancellation (dispute resolved in their favour). Trustless Work keeps 0.3 %.
 
 Fees: a small testnet fee-payer account (friendbot) pays the network fee and submits; the passkey only signs the wallet's authorization. In production this is a relayer's job.
 
