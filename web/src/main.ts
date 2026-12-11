@@ -231,6 +231,28 @@ async function renderLoan() {
 
 // ---------------------------------------------------------------- market
 
+const ENGINE_ERRORS: Record<number, string> = {
+  1: "this loan is not at risk (health is above 1.10)",
+  2: "an auction is already open for this loan",
+  6: "no fresh Reflector price right now, try again in a minute",
+};
+const VAULT_ERRORS: Record<number, string> = {
+  4: "the auction fee is still under the vault's 1 % minimum, wait a few seconds",
+  5: "the loan is too close to liquidation for the vault's risk limit",
+  6: "this rescue would use more than half of the vault",
+  7: "no fresh Reflector price right now, try again in a minute",
+};
+
+/** Turn "Error(Contract, #4)" into a sentence a user understands. */
+async function explain<T>(codes: Record<number, string>, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e: any) {
+    const n = Number(String(e?.message ?? e).match(/Error\(Contract, #(\d+)\)/)?.[1]);
+    throw codes[n] ? new Error(codes[n]) : e;
+  }
+}
+
 async function renderMarket() {
   const shields: { label: string; id: string }[] = [
     { label: "Demo loan · XLM (pool A)", id: NL.SHIELD_A },
@@ -241,7 +263,12 @@ async function renderMarket() {
     const mine = wallet !== undefined && k === shieldKey(wallet);
     shields.unshift({ label: mine ? "Your loan · XLM" : "Loan from this browser · XLM", id: localStorage.getItem(k)! });
   }
-  const settings = await read(NL.ENGINE, "settings").catch(() => undefined);
+  const [settings, limits] = await Promise.all([
+    read(NL.ENGINE, "settings").catch(() => undefined),
+    read(NL.VAULT, "limits").catch(() => undefined),
+  ]);
+  const minFee = limits ? BigInt(limits.min_fee) : 100_000n; // vault minimum fee, 7 decimals
+  const step = settings ? BigInt(settings.fee_step) : 5_000n; // fee rise per ledger (~5 s)
   const trigger = settings ? Number(settings.trigger_hf) / ONE : 1.1;
 
   const rows = await Promise.all(
@@ -258,7 +285,13 @@ async function renderMarket() {
         status = q
           ? `auction open · fee <b>${fmt(BigInt(q.fee) * 100n, 2)} %</b> (cap ${fmt(BigInt(q.fee_cap) * 100n, 2)} %)<br><span class="muted">repay ${fmt(q.debt_repaid)} USDC → get ${fmt(q.collateral_out)} collateral</span>`
           : "auction open";
-        action = `<button class="good" data-rescue="${s.id}">Rescue with the Vault</button>`;
+        if (q && BigInt(q.fee) < minFee) {
+          // The vault only steps in from its minimum fee: show when, not a button that fails.
+          const secs = Number((minFee - BigInt(q.fee) + step - 1n) / step) * 5;
+          action = `<span class="muted">Vault steps in at ${fmt(minFee * 100n, 0)} %<br>in ~${secs} s</span>`;
+        } else {
+          action = `<button class="good" data-rescue="${s.id}">Rescue with the Vault</button>`;
+        }
       } else if (h && hf < trigger) {
         status = `<span class="hf bad">at risk</span>`;
         action = `<button data-open="${s.id}">Open rescue auction</button>`;
@@ -271,10 +304,18 @@ async function renderMarket() {
       every ledger (~5 s) until a rescuer accepts. It is capped at 5 % and at half of Blend's liquidation bonus.</p>
     <table><tr><th>Loan</th><th>Health</th><th>Status</th><th></th></tr>${rows.join("")}</table>`;
   document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(
-    (b) => (b.onclick = () => act("Opening the auction", async () => submitAssembled(await build(NL.ENGINE, "open", { shield: b.dataset.open })))),
+    (b) =>
+      (b.onclick = () =>
+        act("Opening the auction", () =>
+          explain(ENGINE_ERRORS, async () => submitAssembled(await build(NL.ENGINE, "open", { shield: b.dataset.open }))),
+        )),
   );
   document.querySelectorAll<HTMLButtonElement>("[data-rescue]").forEach(
-    (b) => (b.onclick = () => act("Vault rescue", async () => submitAssembled(await build(NL.VAULT, "rescue", { shield: b.dataset.rescue })))),
+    (b) =>
+      (b.onclick = () =>
+        act("Vault rescue", () =>
+          explain(VAULT_ERRORS, async () => submitAssembled(await build(NL.VAULT, "rescue", { shield: b.dataset.rescue }))),
+        )),
   );
 }
 
