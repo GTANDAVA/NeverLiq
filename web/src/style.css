@@ -120,8 +120,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 
 .tbl { border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; background: var(--surface); }
 table { border-collapse: collapse; width: 100%; min-width: 600px; }
-th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 12px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 12px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; font-variant-numeric: tabular-nums; }
 tr:last-child td { border-bottom: 0; }
 td small { display: block; color: var(--muted); font-size: 12.5px; }
 td.act { text-align: right; }
@@ -186,3 +186,28 @@ footer a { color: var(--ink); }
   .steps { grid-template-columns: 1fr; }
   h1 { font-size: 24px; }
 }
+
+/* ------------------------------------------------------------ logos, kinds of collateral, upcoming pools */
+img.coin { object-fit: cover; background: #fff; }
+.pair { flex: none; }
+.kind { display: inline-flex; align-items: center; gap: 5px; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .05em;
+  padding: 2px 8px; border-radius: 6px; white-space: nowrap; border: 1px solid currentColor; }
+.k-crypto { color: #b48cff; } .k-bond { color: #3fb6ff; } .k-stock { color: #76b900; }
+:root[data-theme="light"] .k-crypto { color: #6b3fd1; }
+:root[data-theme="light"] .k-bond { color: #0b6fb0; }
+:root[data-theme="light"] .k-stock { color: #4a7a00; }
+td small .kind { font-size: 10px; padding: 1px 6px; margin-right: 4px; }
+td > .kind + small { margin-top: 4px; }
+.kinds-line { gap: 6px; }
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.kcard { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kcard .logos { display: flex; } .kcard .logos .coin { width: 40px; height: 40px; } .kcard .logos .coin + .coin { margin-left: -8px; border: 2px solid var(--surface); }
+.kcard > span:not(.kind):not(.pill) { color: var(--muted); font-size: 13px; }
+.kcard .pill { margin-top: auto; }
+.kcard.soon, tr.soon td { background: repeating-linear-gradient(135deg, transparent 0 10px, color-mix(in srgb, var(--ink) 3%, transparent) 10px 20px); }
+.s-soon { color: var(--muted); border-style: dashed; }
+.robot::before { content: "⚙ "; }
+.price.robot-price { border-color: color-mix(in srgb, #76b900 60%, var(--line)); }
+@media (max-width: 900px) { .kinds { grid-template-columns: 1fr; } }
+td.cost { white-space: nowrap; font-weight: 700; }
+td.cost small { font-weight: 400; white-space: normal; }

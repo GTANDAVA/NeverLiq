@@ -65,23 +65,13 @@ impl PriceFeed {
 
     /// Admin only: set the price of a Stellar asset (a token contract address).
     pub fn set_price(env: Env, asset: Address, price: i128) -> Result<(), Error> {
-        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
-        admin.require_auth();
-        if price <= 0 {
-            return Err(Error::InvalidPrice);
-        }
-        let key = Asset::Stellar(asset);
-        let data = PriceData {
-            price,
-            timestamp: env.ledger().timestamp(),
-        };
-        env.storage().persistent().set(&DataKey::Price(key.clone()), &data);
-        env.storage()
-            .persistent()
-            .extend_ttl(&DataKey::Price(key.clone()), 30 * DAY_IN_LEDGERS, 60 * DAY_IN_LEDGERS);
-        env.storage().instance().extend_ttl(30 * DAY_IN_LEDGERS, 60 * DAY_IN_LEDGERS);
-        PriceSet { asset: key, price }.publish(&env);
-        Ok(())
+        Self::store(&env, Asset::Stellar(asset), price)
+    }
+
+    /// Admin only: set the price of an asset that is not a Stellar token, by its symbol
+    /// (SEP-40 `Other`, as Reflector does), e.g. a stock such as NVDA pushed by the price robot.
+    pub fn set_symbol_price(env: Env, symbol: Symbol, price: i128) -> Result<(), Error> {
+        Self::store(&env, Asset::Other(symbol), price)
     }
 
     // ----- SEP-40 read side -----
@@ -96,6 +86,27 @@ impl PriceFeed {
 
     pub fn resolution(env: Env) -> u32 {
         env.storage().instance().get(&DataKey::Resolution).unwrap()
+    }
+}
+
+impl PriceFeed {
+    fn store(env: &Env, key: Asset, price: i128) -> Result<(), Error> {
+        let admin: Address = env.storage().instance().get(&DataKey::Admin).unwrap();
+        admin.require_auth();
+        if price <= 0 {
+            return Err(Error::InvalidPrice);
+        }
+        let data = PriceData {
+            price,
+            timestamp: env.ledger().timestamp(),
+        };
+        env.storage().persistent().set(&DataKey::Price(key.clone()), &data);
+        env.storage()
+            .persistent()
+            .extend_ttl(&DataKey::Price(key.clone()), 30 * DAY_IN_LEDGERS, 60 * DAY_IN_LEDGERS);
+        env.storage().instance().extend_ttl(30 * DAY_IN_LEDGERS, 60 * DAY_IN_LEDGERS);
+        PriceSet { asset: key, price }.publish(env);
+        Ok(())
     }
 }
 

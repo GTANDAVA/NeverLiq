@@ -65,10 +65,17 @@
               <h1 class="display">Your loan gets <em>rescued</em>,<br />not liquidated.</h1>
               <p class="lead">When a loan's health drops under 1.10, rescuers bid in a reverse auction to repay part of the debt.
                 The borrower pays a few percent, never the bonus a liquidation would take.</p>
+              <div class="row kinds-line">
+                <span class="kind k-crypto">Crypto</span><span class="kind k-bond">Tokenized bonds</span><span class="kind k-stock">Stocks · coming soon</span>
+              </div>
               <div class="row">
                 <a class="btn primary" href="#loan">Protect a loan</a>
                 <a class="btn" href="#market">See the rescue market</a>
               </div>
+            </div>
+            <div>
+              <h2>One shield for every kind of collateral</h2>
+              <div class="kinds" id="kinds"></div>
             </div>
             <div class="kpis" id="kpis"></div>
             <div>
@@ -138,11 +145,11 @@
             </div>
             <p class="muted">A public, on-chain shock on top of the live Reflector price (price adapter <code>set_shock</code>), shown in the top bar.</p>
             <div class="democards">
-              <div class="panel"><div class="asset"><span class="coin c-xlm">XLM</span>Pool A (Blend)</div>
+              <div class="panel"><div class="asset"><img class="coin" src="/logos/xlm.svg" alt="" width="32" height="32" />XLM · pool A (crypto)</div>
                 <div class="row"><button class="btn danger" data-shock="XLM" data-bps="2400">XLM −24 %</button><button class="btn" data-shock="XLM" data-bps="0">Reset</button></div></div>
-              <div class="panel"><div class="asset"><span class="coin c-cetes">MX</span>CETES, pool B (Blend)</div>
+              <div class="panel"><div class="asset"><img class="coin" src="/logos/cetes.png" alt="" width="32" height="32" />CETES · pool B (tokenized bond)</div>
                 <div class="row"><button class="btn danger" data-shock="CETES" data-bps="2400">CETES −24 %</button><button class="btn" data-shock="CETES" data-bps="0">Reset</button></div></div>
-              <div class="panel"><div class="asset"><span class="coin c-btc">₿</span>XLM for pool C (EquitX)</div>
+              <div class="panel"><div class="asset"><img class="coin" src="/logos/btc.svg" alt="" width="32" height="32" />XLM · pool C (EquitX xBTC)</div>
                 <div class="row"><button class="btn danger" data-shock="XLM_C" data-bps="2400">XLM −24 %</button><button class="btn" data-shock="XLM_C" data-bps="0">Reset</button></div></div>
             </div>
           </section>

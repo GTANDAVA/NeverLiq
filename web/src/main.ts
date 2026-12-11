@@ -115,10 +115,20 @@ type Loan = {
   h?: Health; auction: boolean; q?: Quote;
 };
 
+/** Real logos (web/public/logos, sources in its README). */
+const LOGO: Record<string, string> = { XLM: "xlm.svg", USDC: "usdc.svg", CETES: "cetes.png", BTC: "btc.svg", xBTC: "btc.svg", NVDA: "nvda.svg" };
+const coin = (sym: string) => `<img class="coin" src="/logos/${LOGO[sym]}" alt="${sym}" title="${sym}" width="32" height="32" />`;
+const pair = (a: string, b: string) => `<span class="pair">${coin(a)}${coin(b)}</span>`;
+
+/** What backs the loan: crypto, a tokenized government bond, or a stock. */
+type Kind = "crypto" | "bond" | "stock";
+const KIND: Record<Kind, string> = { crypto: "Crypto", bond: "Tokenized bond", stock: "Stock" };
+const kindTag = (k: Kind) => `<span class="kind k-${k}">${KIND[k]}</span>`;
+
 const POOLS = {
-  A: { name: "Blend pool A", coll: "XLM", debt: "USDC", coin: `<span class="coin c-xlm">XLM</span>`, dcoin: `<span class="coin c-usdc">USDC</span>`, liq: "~22 %", liqNote: "Blend liquidation bonus" },
-  B: { name: "Blend pool B", coll: "CETES", debt: "USDC", coin: `<span class="coin c-cetes">MX</span>`, dcoin: `<span class="coin c-usdc">USDC</span>`, liq: "~22 %", liqNote: "Blend liquidation bonus" },
-  C: { name: "EquitX xBTC", coll: "XLM", debt: "xBTC", coin: `<span class="coin c-xlm">XLM</span>`, dcoin: `<span class="coin c-btc">₿</span>`, liq: "~10 %", liqNote: "all collateral above the debt" },
+  A: { name: "Blend pool A", kind: "crypto" as Kind, coll: "XLM", debt: "USDC", what: "Stellar lumens", liq: "~22 %", liqNote: "Blend liquidation bonus" },
+  B: { name: "Blend pool B", kind: "bond" as Kind, coll: "CETES", debt: "USDC", what: "Mexican Treasury bills (Etherfuse CETES)", liq: "~22 %", liqNote: "Blend liquidation bonus" },
+  C: { name: "EquitX xBTC", kind: "crypto" as Kind, coll: "XLM", debt: "xBTC", what: "synthetic Bitcoin debt", liq: "~10 %", liqNote: "all collateral above the debt" },
 };
 
 async function balance(token: string, who: string): Promise<bigint> {
@@ -161,6 +171,14 @@ async function loadLoan(l: Omit<Loan, "auction">): Promise<Loan> {
   return { ...l, h, auction: open, q };
 }
 
+/** NVDA price pushed on-chain by the price robot (feed for the upcoming stock pools). */
+async function nvdaPrice(): Promise<{ price: bigint; age: number } | undefined> {
+  if (!NL.NVDA_FEED) return undefined;
+  const p = await read(NL.NVDA_FEED, "lastprice", { asset: { tag: "Other", values: ["NVDA"] } }).catch(() => undefined);
+  return p ? { price: BigInt(p.price), age: Math.max(0, Math.round(Date.now() / 1000 - Number(p.timestamp))) } : undefined;
+}
+const ago = (s: number) => (s < 90 ? `${s} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`);
+
 /** Everything the pages show, read once per refresh. */
 async function loadState() {
   const list: Omit<Loan, "auction">[] = [];
@@ -174,7 +192,7 @@ async function loadState() {
     { id: NL.SHIELD_B, pool: "B", label: "Demo loan" },
     { id: NL.SHIELD_C, pool: "C", label: "Demo loan" },
   );
-  const [loans, settings, limits, pledges, vault] = await Promise.all([
+  const [loans, settings, limits, pledges, vault, nvda] = await Promise.all([
     Promise.all(list.map(loadLoan)),
     read(NL.ENGINE, "settings").catch(() => undefined),
     read(NL.VAULT, "limits").catch(() => undefined),
@@ -186,10 +204,12 @@ async function loadState() {
       balance(NL.XLM, NL.VAULT),
       balance(NL.CETES, NL.VAULT),
     ]),
+    nvdaPrice(),
   ]);
   return {
     loans,
     pledges,
+    nvda,
     trigger: settings ? Number(settings.trigger_hf) / ONE : 1.1,
     step: settings ? BigInt(settings.fee_step) : 5_000n, // fee rise per ledger (~5 s)
     maxFee: settings ? BigInt(settings.max_fee) : 500_000n,
@@ -277,14 +297,18 @@ async function renderPrices() {
     }),
   );
   // Pool C (EquitX) reads BTC and XLM by symbol through its own adapter.
-  const [btc, xlmC] = await Promise.all([
+  const [btc, xlmC, nvda] = await Promise.all([
     read(NL.ORACLE_C, "lastprice", { asset: { tag: "Other", values: ["BTC"] } })
       .then((p: any) => `<span class="price" title="Reflector BTC, used by EquitX xBTC (pool C)">BTC <b>$${fmt(p.price, 0)}</b></span>`)
       .catch(() => `<span class="price">BTC n/a</span>`),
     read<number>(NL.ORACLE_C, "shock", { asset: NL.XLM }).catch(() => 0),
+    nvdaPrice(),
   ]);
+  const stock = nvda
+    ? `<span class="price robot-price" title="NVIDIA, brought on-chain by the NeverLiq price robot (${ago(nvda.age)}), for the upcoming stock pool">NVDA <b>$${fmt(nvda.price, 2)}</b></span>`
+    : "";
   const shockC = Number(xlmC) > 0 ? `<span class="price shock" title="Demo shock on pool C's price adapter">pool C XLM −${Number(xlmC) / 100}%</span>` : "";
-  $("prices").innerHTML = `<span class="live" title="Prices from the Reflector oracle, refreshed every 10 s">Reflector</span>${parts.join("")}${btc}${shockC}`;
+  $("prices").innerHTML = `<span class="live" title="Prices from the Reflector oracle, refreshed every 10 s">Reflector</span>${parts.join("")}${btc}${shockC}${stock}`;
 }
 
 function renderWalletBar() {
@@ -326,13 +350,34 @@ function renderOverview(s: State) {
     const p = POOLS[k];
     const demo = s.loans.find((l) => l.pool === k && l.label === "Demo loan");
     return `<tr>
-      <td><div class="asset"><span class="pair">${p.coin}${p.dcoin}</span><div>${p.coll} → ${p.debt}<small>${p.name}</small></div></div></td>
-      <td><span class="s-danger">${p.liq}</span><small>${p.liqNote}</small></td>
-      <td><span class="s-safe">≤ 5 %</span><small>${k === "C" ? "rescued by xBTC holders" : "pledges, then the Vault"}</small></td>
+      <td><div class="asset">${pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt} ${demo ? status(demo, s.trigger) : ""}<small>${p.name}</small></div></div></td>
+      <td>${kindTag(p.kind)}<small>${p.what}</small></td>
+      <td class="cost"><span class="s-danger">${p.liq.replace("~", "−")}</span> → <span class="s-safe">≤ 5 %</span><small>${p.liqNote} → ${k === "C" ? "xBTC holders rescue" : "pledges, then the Vault"}</small></td>
       <td>${gauge(demo?.h?.hf)}</td>
-      <td>${demo ? status(demo, s.trigger) : ""}</td></tr>`;
+      </tr>`;
   });
-  $("markets").innerHTML = `<table><tr><th>Market</th><th>Liquidation costs</th><th>Rescue costs</th><th>Demo loan health</th><th>Status</th></tr>${rows.join("")}</table>`;
+  rows.push(`<tr class="soon">
+      <td><div class="asset">${pair("NVDA", "USDC")}<div>NVDA → USDC <span class="pill s-soon">coming soon</span><small>Stock pool · next</small></div></div></td>
+      <td>${kindTag("stock")}<small>NVIDIA shares</small></td>
+      <td class="cost"><span class="s-danger">−22 %</span> → <span class="s-safe">≤ 5 %</span><small>Blend liquidation bonus → same engine</small></td>
+      <td>${nvdaCell(s)}</td>
+      </tr>`);
+  $("markets").innerHTML = `<table><tr><th>Market</th><th>Collateral</th><th>Liquidation → rescue cost</th><th>Health · price</th></tr>${rows.join("")}</table>`;
+
+  // The three kinds of collateral at a glance.
+  $("kinds").innerHTML = `
+    <div class="kcard"><div class="logos">${coin("XLM")}${coin("BTC")}</div>${kindTag("crypto")}
+      <b>XLM, Bitcoin</b><span>Blend pool A and EquitX xBTC</span><span class="pill s-safe">live on testnet</span></div>
+    <div class="kcard"><div class="logos">${coin("CETES")}</div>${kindTag("bond")}
+      <b>Mexican Treasury bills (CETES)</b><span>Etherfuse bonds on Stellar, priced with Reflector's MXN rate</span><span class="pill s-safe">live on testnet</span></div>
+    <div class="kcard soon"><div class="logos">${coin("NVDA")}</div>${kindTag("stock")}
+      <b>NVIDIA (NVDA)</b><span>Price brought on-chain by the NeverLiq price robot${s.nvda ? `: <b class="num">$${fmt(s.nvda.price, 2)}</b>` : ""}</span><span class="pill s-soon">coming soon</span></div>`;
+}
+
+/** The robot's NVDA price and its age, in place of a health gauge. */
+function nvdaCell(s: State) {
+  if (!s.nvda) return `<span class="muted">price robot not started</span>`;
+  return `<span class="hfv num">$${fmt(s.nvda.price, 2)}</span><small><span class="robot">price robot</span> · ${ago(s.nvda.age)}</small>`;
 }
 
 // ---------------------------------------------------------------- my loan
@@ -491,13 +536,15 @@ function renderMarket(s: State) {
         <small>repay ${fmt(l.q.debt_repaid, l.pool === "C" ? 7 : 2)} ${p.debt} → ${fmt(l.q.collateral_out)} ${p.coll}</small>`;
     }
     return `<tr>
-      <td><div class="asset"><span class="pair">${p.coin}${p.dcoin}</span><div>${l.label}${l.mine ? ` <span class="tag">you</span>` : ""} ${status(l, s.trigger)}<small>${p.name} · ${link(l.id)}</small></div></div></td>
+      <td><div class="asset">${pair(p.coll, p.debt)}<div>${l.label}${l.mine ? ` <span class="tag">you</span>` : ""} ${status(l, s.trigger)}<small>${kindTag(p.kind)} ${p.coll} → ${p.debt} · ${p.name} · ${link(l.id)}</small></div></div></td>
       <td>${gauge(l.h?.hf)}</td>
       <td>${auction}</td>
       <td class="act">${rescueAction(l, s)}</td></tr>`;
   });
   $("market").innerHTML = `
-    <div class="tbl"><table><tr><th>Loan</th><th>Health</th><th>Auction fee</th><th></th></tr>${rows.join("")}</table></div>
+    <div class="tbl"><table><tr><th>Loan</th><th>Health · price</th><th>Auction fee</th><th></th></tr>${rows.join("")}
+      <tr class="soon"><td><div class="asset">${pair("NVDA", "USDC")}<div>NVDA stock pool <span class="pill s-soon">coming soon</span><small>${kindTag("stock")} NVDA → USDC · priced on-chain by the price robot</small></div></div></td>
+        <td>${nvdaCell(s)}</td><td><span class="muted">—</span></td><td></td></tr></table></div>
     <p class="note">Anyone can open an auction for a loan under health ${s.trigger.toFixed(2)}. The fee starts at 0 % and rises
       every ledger (~5 s) until a rescuer accepts: pledges from their own minimum, the Vault from ${pct(s.vaultMin, 0)}.
       It is capped at ${pct(s.maxFee, 0)} and at half of what a liquidation would cost
@@ -548,9 +595,9 @@ function renderVault(s: State) {
     </div>
     <div class="tbl"><table>
       <tr><th>Asset</th><th>Held</th><th>Where it comes from</th></tr>
-      <tr><td><div class="asset"><span class="coin c-usdc">USDC</span>USDC</div></td><td>${fmt(v.usdc)}</td><td class="muted">Depositors; spent on rescues</td></tr>
-      <tr><td><div class="asset"><span class="coin c-xlm">XLM</span>XLM</div></td><td>${fmt(v.xlm)}</td><td class="muted">Collateral received from rescues, valued with Reflector</td></tr>
-      <tr><td><div class="asset"><span class="coin c-cetes">MX</span>CETES</div></td><td>${fmt(v.cetes)}</td><td class="muted">Collateral received from rescues, valued with Reflector</td></tr>
+      <tr><td><div class="asset">${coin("USDC")}USDC</div></td><td>${fmt(v.usdc)}</td><td class="muted">Depositors; spent on rescues</td></tr>
+      <tr><td><div class="asset">${coin("XLM")}XLM ${kindTag("crypto")}</div></td><td>${fmt(v.xlm)}</td><td class="muted">Collateral received from rescues, valued with Reflector</td></tr>
+      <tr><td><div class="asset">${coin("CETES")}CETES ${kindTag("bond")}</div></td><td>${fmt(v.cetes)}</td><td class="muted">Collateral received from rescues, valued with Reflector</td></tr>
     </table></div>
     <p class="note">Depositors pool USDC. The vault rescues loans once the auction fee reaches ${pct(s.vaultMin, 0)},
       so cheaper rescuers get the first chance, and it never uses more than half of its USDC on one loan.
@@ -564,7 +611,7 @@ function renderPledges(s: State) {
   const rows = s.pledges
     .map(
       (p) => `<tr>
-        <td><div class="asset"><span class="coin c-usdc">USDC</span><div>Escrow ${link(p.escrow)}<small>Trustless Work · single release</small></div></div></td>
+        <td><div class="asset">${coin("USDC")}<div>Escrow ${link(p.escrow)}<small>Trustless Work · single release</small></div></div></td>
         <td>${link(p.backer)}</td><td><b>${fmt(p.capacity)}</b> USDC</td><td>from ${pct(p.minFee)}</td>
         <td><span class="pill s-safe">locked</span></td></tr>`,
     )

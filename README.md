@@ -29,11 +29,12 @@ bash scripts/demo-crash.sh C            # EquitX xBTC: XLM −24 %, an xBTC hold
 bash scripts/pledge-demo.sh             # a 500 USDC pledge in a Trustless Work escrow saves pool A
 ```
 
-| Pool | Protocol | Collateral → Debt | Liquidation cost avoided |
-|---|---|---|---|
-| A | Blend v2 | XLM → USDC | ~22 % liquidation bonus |
-| B | Blend v2 | CETES → USDC | ~22 % liquidation bonus |
-| C | EquitX | XLM → xBTC | all collateral above the debt (~10 %) |
+| Pool | Protocol | Collateral type | Collateral → Debt | Liquidation cost avoided |
+|---|---|---|---|---|
+| A | Blend v2 | crypto | XLM → USDC | ~22 % liquidation bonus |
+| B | Blend v2 | tokenized bond (Mexican Treasury bills) | CETES → USDC | ~22 % liquidation bonus |
+| C | EquitX | crypto | XLM → xBTC | all collateral above the debt (~10 %) |
+| D (coming soon) | Blend v2 | stock | NVDA → USDC | ~22 % liquidation bonus; price from the NeverLiq price robot |
 
 Addresses of the live deployment: `deployments/testnet.env`.
 
@@ -85,3 +86,24 @@ EquitX asks by symbol (`XLM`, `BTC`): `set_alias` maps a symbol to a token, so p
 the same Reflector prices (BTC from the CEX/DEX feed).
 For the demo, the admin can apply a public shock (for example −24 %) on top of the live price
 (`set_shock`, visible on-chain and in the app header).
+
+## Stock pools (coming soon): the price robot
+
+The next market is a stock: NVDA → USDC. Its price is already on-chain, brought there by the
+NeverLiq price robot (`robots/`):
+
+1. It reads two free public sources: Yahoo Finance while New York is open, and the
+   Hyperliquid oracle price of `xyz:NVDA`, which keeps trading nights and weekends.
+2. It refuses a stale quote (older than 30 min), an absurd one (outside $1 to $10,000)
+   and two sources more than 3 % apart. A refused price is never sent.
+3. It calls `set_symbol_price("NVDA", price)` on its own price feed (`NVDA_FEED`), which a
+   lending pool reads like Reflector: SEP-40 `lastprice(Other("NVDA"))`, 7 decimals.
+
+```
+bash scripts/deploy-stock-feed.sh             # once: deploys NVDA_FEED, sends a first price
+node robots/price-robot.mjs --every 300       # a new price every 5 minutes
+node robots/price-robot.mjs --dry             # read and check only
+node --test robots/sources.test.mjs           # 7 tests, no network
+```
+
+The web app shows the robot's price and its age in the top bar and on the NVDA row.
