@@ -5,8 +5,9 @@ import { PasskeyKit } from "passkey-kit";
 import { IndexedDBStorage } from "passkey-kit/storage";
 import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
-  deployShield, fundWallet, ensureFeePayer,
+  deployShield, fundWallet, ensureFeePayer, server,
 } from "./chain";
+import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, type Rates, type Rescue } from "./yields";
 
 // ---------------------------------------------------------------- setup
 
@@ -179,6 +180,37 @@ async function nvdaPrice(): Promise<{ price: bigint; age: number } | undefined> 
 }
 const ago = (s: number) => (s < 90 ? `${s} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`);
 
+/** Rates and earnings, all read on-chain (see yields.ts); a part that fails stays undefined. */
+async function loadYields() {
+  const pool = async (id: string): Promise<Rates | undefined> => {
+    const [r, c] = await Promise.all([read(id, "get_reserve", { asset: NL.USDC }), read(id, "get_config")]);
+    return blendRates(r.config, r.data, Number(c.bstop_rate));
+  };
+  const [a, b, xbtcRate, rescues, since] = await Promise.all([
+    pool(NL.POOL_A).catch(() => undefined),
+    pool(NL.POOL_B).catch(() => undefined),
+    read<number>(NL.XBTC, "get_interest_rate").then(Number).catch(() => undefined),
+    rescueHistory(server, NL.ENGINE).catch(() => undefined),
+    firstDeposit(server, NL.VAULT).catch(() => undefined),
+  ]);
+  return { rates: { A: a, B: b } as Record<string, Rates | undefined>, xbtcRate, rescues, since };
+}
+
+/** What a group of rescuers earned (USDC loans only: pool C is repaid in xBTC). */
+function earned(rescues: Rescue[] | undefined, who: string) {
+  const mine = (rescues ?? []).filter((r) => r.rescuer === who);
+  return { count: mine.length, usdc: mine.reduce((a, r) => a + feeEarned(r), 0n), avgFee: mine.length ? mine.reduce((a, r) => a + r.fee, 0n) / BigInt(mine.length) : 0n };
+}
+
+const apr = (x: number | undefined, d = 2) => (x === undefined ? "—" : `${(x * 100).toFixed(d)} %`);
+
+/** Borrow and deposit rates of a pool, as one small line. */
+function rateLine(k: "A" | "B" | "C", s: State) {
+  if (k === "C") return s.yields.xbtcRate === undefined ? "" : `<br>Interest ${(s.yields.xbtcRate / 100).toFixed(2)} %`;
+  const r = s.yields.rates[k];
+  return r ? `<br>Borrow ${apr(r.borrowApr)} · Deposit ${apr(r.supplyApr)}` : "";
+}
+
 /** Everything the pages show, read once per refresh. */
 async function loadState() {
   const list: Omit<Loan, "auction">[] = [];
@@ -192,7 +224,7 @@ async function loadState() {
     { id: NL.SHIELD_B, pool: "B", label: "Demo loan" },
     { id: NL.SHIELD_C, pool: "C", label: "Demo loan" },
   );
-  const [loans, settings, limits, pledges, vault, nvda] = await Promise.all([
+  const [loans, settings, limits, pledges, vault, nvda, yields] = await Promise.all([
     Promise.all(list.map(loadLoan)),
     read(NL.ENGINE, "settings").catch(() => undefined),
     read(NL.VAULT, "limits").catch(() => undefined),
@@ -205,11 +237,13 @@ async function loadState() {
       balance(NL.CETES, NL.VAULT),
     ]),
     nvdaPrice(),
+    loadYields(),
   ]);
   return {
     loans,
     pledges,
     nvda,
+    yields,
     trigger: settings ? Number(settings.trigger_hf) / ONE : 1.1,
     step: settings ? BigInt(settings.fee_step) : 5_000n, // fee rise per ledger (~5 s)
     maxFee: settings ? BigInt(settings.max_fee) : 500_000n,
@@ -350,7 +384,7 @@ function renderOverview(s: State) {
     const p = POOLS[k];
     const demo = s.loans.find((l) => l.pool === k && l.label === "Demo loan");
     return `<tr>
-      <td><div class="asset">${pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt} ${demo ? status(demo, s.trigger) : ""}<small>${p.name}</small></div></div></td>
+      <td><div class="asset">${pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt} ${demo ? status(demo, s.trigger) : ""}<small>${p.name}${rateLine(k, s)}</small></div></div></td>
       <td>${kindTag(p.kind)}<small>${p.what}</small></td>
       <td class="cost"><span class="s-danger">${p.liq.replace("~", "−")}</span> → <span class="s-safe">≤ 5 %</span><small>${p.liqNote} → ${k === "C" ? "xBTC holders rescue" : "pledges, then the Vault"}</small></td>
       <td>${gauge(demo?.h?.hf)}</td>
@@ -587,12 +621,23 @@ function renderMarket(s: State) {
 
 function renderVault(s: State) {
   const v = s.vault;
+  const price = v.shares ? Number(v.value) / Number(v.shares) : undefined;
+  const days = s.yields.since ? (Date.now() - s.yields.since.getTime()) / 86_400_000 : undefined;
+  const real = price !== undefined && days !== undefined ? realizedApr(price, days) : undefined;
+  const growth = price !== undefined ? price - 1 : undefined;
+  const fees = earned(s.yields.rescues, NL.VAULT);
+  const window = days === undefined ? "" : days < 1 ? `since launch, ${Math.max(1, Math.round(days * 24))} h ago: too early to annualize` : `annualized over ${days.toFixed(1)} days`;
   $("vault").innerHTML = `
     <div class="kpis">
       <div class="kpi"><small>Total value</small><b>$${fmt(v.value)}</b></div>
-      <div class="kpi"><small>Share price</small><b>${v.shares ? (Number(v.value) / Number(v.shares)).toFixed(4) : "—"}</b></div>
+      <div class="kpi"><small>Share price</small><b>${price === undefined ? "—" : price.toFixed(4)}</b></div>
+      <div class="kpi"><small>Yield earned <span class="tag">real</span></small><b class="${(real ?? growth ?? 0) < 0 ? "warn" : ""}">${real !== undefined ? apr(real) : growth !== undefined ? (growth >= 0 ? "+" : "") + apr(growth) : "—"}</b><small>${window}</small></div>
+      <div class="kpi"><small>Rescue fees earned</small><b>${fmt(fees.usdc, 2)} USDC</b><small>${fees.count} rescue${fees.count === 1 ? "" : "s"}${fees.count ? `, average fee ${pct(fees.avgFee)}` : ""}</small></div>
       <div class="kpi"><small>Steps in from</small><b>${pct(s.vaultMin, 0)}</b></div>
     </div>
+    <p class="note"><b>Not a promised rate.</b> The vault earns only when it rescues a loan (a fee of ${pct(s.vaultMin, 0)} to ${pct(s.maxFee, 0)} on the debt it repays),
+      so its yield depends on how often prices fall. The collateral it receives moves with its market price until it is sold.
+      "Yield earned" is the share price growth since the first deposit${s.yields.since ? ` (${s.yields.since.toISOString().slice(0, 10)})` : ""}, shown once there is a full day of history.</p>
     <div class="tbl"><table>
       <tr><th>Asset</th><th>Held</th><th>Where it comes from</th></tr>
       <tr><td><div class="asset">${coin("USDC")}USDC</div></td><td>${fmt(v.usdc)}</td><td class="muted">Depositors; spent on rescues</td></tr>
@@ -608,6 +653,7 @@ function renderVault(s: State) {
 
 function renderPledges(s: State) {
   const total = s.pledges.reduce((a, p) => a + p.capacity, 0n);
+  const backers = earned(s.yields.rescues, NL.PLEDGE_DESK);
   const rows = s.pledges
     .map(
       (p) => `<tr>
@@ -620,8 +666,11 @@ function renderPledges(s: State) {
     <div class="kpis">
       <div class="kpi"><small>Open pledges</small><b>${s.pledges.length}</b></div>
       <div class="kpi"><small>Ready for rescues</small><b>${fmt(total)} USDC</b></div>
+      <div class="kpi"><small>Fees earned by backers <span class="tag">real</span></small><b>${fmt(backers.usdc, 2)} USDC</b><small>${backers.count} rescue${backers.count === 1 ? "" : "s"} funded${backers.count ? `, average fee ${pct(backers.avgFee)}` : ""}</small></div>
       <div class="kpi"><small>Trustless Work fee</small><b>0.3 %</b></div>
     </div>
+    <p class="note"><b>What a backer earns:</b> each rescue pays the fee reached in the auction (at least the backer's own minimum, at most ${pct(s.maxFee, 0)})
+      on the debt repaid, received as collateral. Money waits in the escrow between rescues and earns nothing there: the return depends on how many loans need rescuing.</p>
     ${s.pledges.length
       ? `<div class="tbl"><table><tr><th>Escrow</th><th>Backer</th><th>Ready</th><th>Rescues</th><th>Status</th></tr>${rows}</table></div>`
       : `<div class="empty"><b>No open pledge</b><span class="muted">Open one with <code>bash scripts/pledge-demo.sh pledge</code>.</span></div>`}

@@ -47,12 +47,12 @@ node e2e/flow.mjs                                 # automated end-to-end run, vi
 
 One page at a time from a side menu (a menu button on phones), night or day mode (sun / moon in the top bar), live Reflector prices in the top bar.
 
-0. **Overview**: what a rescue is, live figures (loans protected, at risk, USDC ready, fee cap), the 4 steps, liquidation vs rescue cost, and the health of each market.
+0. **Overview**: what a rescue is, live figures (loans protected, at risk, USDC ready, fee cap), the 4 steps, liquidation vs rescue cost, and the health of each market with its live Blend borrow and deposit rates (read from the pool: utilization, rate curve, rate modifier, backstop share).
 1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
 2. **Shield**: the app deploys the user's own Shield on Blend pool A. Deposit, borrow and repay are signed with the passkey.
 3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
-4. **Rescue Vault**: value, USDC and the collateral received from rescues.
-5. **Rescue Pledges**: open pledges and the USDC each Trustless Work escrow holds; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
+4. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized after a full day) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
+5. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
 6. **Demo controls** (local dev server only): an on-chain −24 % shock on XLM (pool A), CETES (pool B) or XLM as seen by pool C, and its reset.
 
 Each health is shown on a gauge: liquidation at 1.00, rescue from 1.10, target 1.25.
