@@ -38,14 +38,17 @@ try {
   await page.goto(URL);
   await page.waitForSelector("#create");
   await step("Create passkey wallet", "#create");
+  await page.goto(URL + "/#loan");
+  await page.waitForSelector("#mkshield");
   log(`wallet: ${await text("#wallet .grid")}`);
   await step("Create Shield", "#mkshield");
   await step("Deposit 4,000 XLM", "#bdep");
   await step("Borrow to health 1.40", "#b140");
   log(`loan: ${await text("#loan .grid")}`);
+  await page.goto(URL + "/#demo");
   await step("Demo shock XLM -24 %", '[data-shock="XLM"][data-bps="2400"]');
   await page.waitForTimeout(3000);
-  await page.reload();
+  await page.goto(URL + "/#market");
   await page.waitForSelector("[data-open]", { timeout: 60000 });
   log(`market: ${await text("#market table")}`);
   await step("Open rescue auction", "[data-open]");
@@ -53,14 +56,14 @@ try {
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(5000);
     const m = await text("#market table");
-    const fee = Number((m.match(/fee ([\d.]+) %/) ?? [])[1] ?? 0);
+    const fee = Number((m.match(/([\d.]+) % \/ cap/) ?? [])[1] ?? 0);
     if (fee >= 1.05) break;
   }
   log(`market: ${await text("#market table")}`);
   await step("Vault rescue", "[data-rescue]");
   await page.waitForTimeout(4000);
   log(`market after rescue: ${await text("#market table")}`);
-  log(`vault: ${await text("#vault .grid")}`);
+  log(`vault: ${await text("#vault .kpis")}`);
 } catch (e) {
   log(`FAILED: ${e.message}`);
   await page.screenshot({ path: "e2e/failure.png", fullPage: true });

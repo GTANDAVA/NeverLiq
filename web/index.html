@@ -1,71 +1,163 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NeverLiq: never liquidated</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Inter+Tight:wght@800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" />
     <link rel="stylesheet" href="/src/style.css" />
+    <!-- Night by default; the visitor's choice (sun / moon) is kept in this browser, read before display to avoid a flash. -->
+    <script>try { document.documentElement.dataset.theme = localStorage.getItem("neverliq:theme") === "light" ? "light" : "dark" } catch (e) {}</script>
   </head>
   <body>
-    <header>
-      <div class="brand"><span class="logo">⛨</span> NeverLiq <small>Stellar testnet</small></div>
-      <div id="prices" class="prices">Loading Reflector prices…</div>
-    </header>
-
-    <main>
-      <section class="hero">
-        <h1>Your loan gets rescued, not liquidated.</h1>
-        <p>When your health drops under 1.10, rescuers bid in a reverse auction to repay part of your debt.
-          You lose a few percent, never the ~22 % a Blend liquidation costs.</p>
-      </section>
-
-      <section class="card" id="wallet-card">
-        <h2>1 · Passkey wallet</h2>
-        <div id="wallet"></div>
-      </section>
-
-      <section class="card" id="loan-card">
-        <h2>2 · Your protected loan <small>Blend pool A · XLM → USDC</small></h2>
-        <div id="loan"><p class="muted">Create your wallet first.</p></div>
-      </section>
-
-      <section class="card" id="market-card">
-        <h2>3 · Rescue market <small>live from the NeverLiq engine</small></h2>
-        <div id="market"></div>
-      </section>
-
-      <section class="card" id="vault-card">
-        <h2>4 · Rescue Vault <small>liquidity that is always there</small></h2>
-        <div id="vault"></div>
-      </section>
-
-      <section class="card" id="pledge-card">
-        <h2>5 · Rescue Pledges <small>backers' USDC locked in Trustless Work escrows</small></h2>
-        <div id="pledges"></div>
-      </section>
-
-      <section class="card demo" id="demo-card" hidden>
-        <h2>Demo controls <small>local dev server only</small></h2>
-        <p class="muted">Applies a public, on-chain shock on top of the live Reflector price (price adapter <code>set_shock</code>).</p>
-        <div class="row">
-          <button data-shock="XLM" data-bps="2400">XLM −24 %</button>
-          <button data-shock="XLM" data-bps="0" class="ghost">Reset XLM</button>
-          <button data-shock="CETES" data-bps="2400">CETES −24 %</button>
-          <button data-shock="CETES" data-bps="0" class="ghost">Reset CETES</button>
-          <button data-shock="XLM_C" data-bps="2400">Pool C XLM −24 %</button>
-          <button data-shock="XLM_C" data-bps="0" class="ghost">Reset pool C</button>
+    <div class="app">
+      <aside aria-label="Menu">
+        <div class="side-head">
+          <a class="logo" href="#overview" aria-label="NeverLiq home">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6z" fill="var(--yellow)" />
+              <path d="m8.3 12.2 2.6 2.6 4.9-5.3" fill="none" stroke="var(--on-yellow)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>NEVER<br />LIQ</span>
+          </a>
+          <button class="round menu-btn" id="menu-btn" aria-label="Open menu" aria-expanded="false" aria-controls="menu-links">
+            <svg class="i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          </button>
         </div>
-      </section>
+        <div class="menu-links" id="menu-links">
+          <nav aria-label="Main">
+            <a class="nav" href="#overview" data-nav="overview"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" /></svg>Overview</a>
+            <a class="nav" href="#loan" data-nav="loan"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z" /></svg>My loan</a>
+          </nav>
+          <div class="sec">Rescue</div>
+          <nav aria-label="Rescue">
+            <a class="nav" href="#market" data-nav="market"><svg class="i" viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8M15 8h5v5" /></svg>Rescue market<span class="count" id="risk-count" hidden></span></a>
+            <a class="nav" href="#vault" data-nav="vault"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2" /><circle cx="12" cy="12.5" r="3.2" /><path d="M12 9.3V8M7 20v1.5M17 20v1.5" /></svg>Rescue Vault</a>
+            <a class="nav" href="#pledges" data-nav="pledges"><svg class="i" viewBox="0 0 24 24"><path d="M7 11V7a5 5 0 0 1 10 0v4" /><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M12 15v2" /></svg>Pledges</a>
+          </nav>
+          <div class="sec demo-only" hidden>Demo</div>
+          <nav aria-label="Demo" class="demo-only" hidden>
+            <a class="nav" href="#demo" data-nav="demo"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5.5 3.5-5.5 3.5z" /></svg>Demo controls</a>
+          </nav>
+        </div>
+        <div class="promo">
+          <b>Rescued, not liquidated</b>
+          <span>A rescue costs a few percent. A liquidation costs up to 22 %.</span>
+          <span class="built">Reflector · Blend · EquitX · Passkey Kit · Trustless Work</span>
+        </div>
+      </aside>
 
-      <p id="toast" class="toast" hidden></p>
-    </main>
+      <main>
+        <div class="inner">
+          <div class="top">
+            <div id="prices" class="prices">Loading Reflector prices…</div>
+            <button class="round" id="theme" aria-label="Switch to day mode" title="Day mode"></button>
+            <div id="walletbar" class="walletbar"></div>
+          </div>
 
-    <footer>
-      Prices: <a href="https://reflector.network" target="_blank">Reflector</a> ·
-      Lending: <a href="https://blend.capital" target="_blank">Blend v2</a> ·
-      Wallet: <a href="https://github.com/stellar/passkey-kit" target="_blank">Passkey Kit</a> ·
-      <span id="links"></span>
-    </footer>
+          <!-- ============================================================ overview -->
+          <section data-page="overview" class="page">
+            <div class="hero">
+              <span class="label-mono">Liquidation protection · Stellar testnet</span>
+              <h1 class="display">Your loan gets <em>rescued</em>,<br />not liquidated.</h1>
+              <p class="lead">When a loan's health drops under 1.10, rescuers bid in a reverse auction to repay part of the debt.
+                The borrower pays a few percent, never the bonus a liquidation would take.</p>
+              <div class="row">
+                <a class="btn primary" href="#loan">Protect a loan</a>
+                <a class="btn" href="#market">See the rescue market</a>
+              </div>
+            </div>
+            <div class="kpis" id="kpis"></div>
+            <div>
+              <h2>How a rescue works</h2>
+              <ol class="steps">
+                <li><span class="n">1</span><b>Price drops</b><span>Reflector reports XLM −24 %. Health falls from 1.40 to 1.06.</span></li>
+                <li><span class="n">2</span><b>Auction opens</b><span>Anyone opens it under 1.10. The fee starts at 0 % and rises every ~5 s.</span></li>
+                <li><span class="n">3</span><b>A rescuer accepts</b><span>A pledge, the Vault or anyone repays part of the debt and takes collateral × (1 + fee).</span></li>
+                <li><span class="n">4</span><b>Health back to 1.25</b><span>The loan stays open. Checked on-chain, or the rescue is cancelled.</span></li>
+              </ol>
+            </div>
+            <div class="compare">
+              <div class="cmp bad">
+                <span class="label-mono">Liquidation</span>
+                <b>−22 %</b>
+                <span>Blend's liquidation bonus on the collateral sold. On EquitX, all the collateral above the debt.</span>
+              </div>
+              <div class="cmp good">
+                <span class="label-mono">NeverLiq rescue</span>
+                <b>~1 %</b>
+                <span>The fee a rescuer accepts, capped at 5 % and at half of what a liquidation would cost.</span>
+              </div>
+            </div>
+            <div>
+              <h2>Protected markets</h2>
+              <div class="tbl" id="markets"></div>
+            </div>
+          </section>
+
+          <!-- ============================================================ loan -->
+          <section data-page="loan" class="page" hidden>
+            <div class="head">
+              <div><h1>My loan</h1><p class="muted">Blend pool A · XLM collateral → USDC</p></div>
+            </div>
+            <div id="wallet" class="panel"></div>
+            <div id="loan" class="panel"><p class="muted">Create your wallet first.</p></div>
+          </section>
+
+          <!-- ============================================================ market -->
+          <section data-page="market" class="page" hidden>
+            <div class="head">
+              <div><h1>Rescue market</h1><p class="muted">Live from the NeverLiq engine</p></div>
+            </div>
+            <div id="market"></div>
+          </section>
+
+          <!-- ============================================================ vault -->
+          <section data-page="vault" class="page" hidden>
+            <div class="head">
+              <div><h1>Rescue Vault</h1><p class="muted">Pooled USDC that is always there</p></div>
+            </div>
+            <div id="vault"></div>
+          </section>
+
+          <!-- ============================================================ pledges -->
+          <section data-page="pledges" class="page" hidden>
+            <div class="head">
+              <div><h1>Rescue Pledges</h1><p class="muted">Backers' USDC locked in Trustless Work escrows</p></div>
+            </div>
+            <div id="pledges"></div>
+          </section>
+
+          <!-- ============================================================ demo -->
+          <section data-page="demo" class="page" hidden>
+            <div class="head">
+              <div><h1>Demo controls</h1><p class="muted">Local dev server only</p></div>
+            </div>
+            <p class="muted">A public, on-chain shock on top of the live Reflector price (price adapter <code>set_shock</code>), shown in the top bar.</p>
+            <div class="democards">
+              <div class="panel"><div class="asset"><span class="coin c-xlm">XLM</span>Pool A (Blend)</div>
+                <div class="row"><button class="btn danger" data-shock="XLM" data-bps="2400">XLM −24 %</button><button class="btn" data-shock="XLM" data-bps="0">Reset</button></div></div>
+              <div class="panel"><div class="asset"><span class="coin c-cetes">MX</span>CETES, pool B (Blend)</div>
+                <div class="row"><button class="btn danger" data-shock="CETES" data-bps="2400">CETES −24 %</button><button class="btn" data-shock="CETES" data-bps="0">Reset</button></div></div>
+              <div class="panel"><div class="asset"><span class="coin c-btc">₿</span>XLM for pool C (EquitX)</div>
+                <div class="row"><button class="btn danger" data-shock="XLM_C" data-bps="2400">XLM −24 %</button><button class="btn" data-shock="XLM_C" data-bps="0">Reset</button></div></div>
+            </div>
+          </section>
+
+          <footer><p>
+            Prices <a href="https://reflector.network" target="_blank" rel="noopener">Reflector</a> ·
+            Lending <a href="https://blend.capital" target="_blank" rel="noopener">Blend v2</a>, <a href="https://github.com/EquitXCompany/equitx-project" target="_blank" rel="noopener">EquitX</a> ·
+            Wallet <a href="https://github.com/stellar/passkey-kit" target="_blank" rel="noopener">Passkey Kit</a> ·
+            Escrow <a href="https://www.trustlesswork.com" target="_blank" rel="noopener">Trustless Work</a></p>
+            <div id="links"></div>
+          </footer>
+        </div>
+      </main>
+    </div>
+    <p id="toast" class="toast" role="status" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
