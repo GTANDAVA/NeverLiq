@@ -83,7 +83,7 @@ Fees: a small testnet fee-payer account (friendbot) pays the network fee and sub
 
 Pools and NeverLiq read prices through `contracts/price-adapter`, a SEP-40 adapter over the
 [Reflector](https://reflector.network) testnet oracles: XLM and USDC from the CEX/DEX feed,
-CETES from the MXN rate of the FX feed. Prices older than 15 minutes are refused.
+CETES from the MXN rate of the FX feed × 1.2 (a CETES token is worth about 1.2 pesos: accrued interest). Prices older than 15 minutes are refused.
 EquitX asks by symbol (`XLM`, `BTC`): `set_alias` maps a symbol to a token, so pool C reads
 the same Reflector prices (BTC from the CEX/DEX feed).
 For the demo, the admin can apply a public shock (for example −24 %) on top of the live price

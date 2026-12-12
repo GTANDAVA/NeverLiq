@@ -149,8 +149,8 @@ if [ -z "${REUSE:-}" ]; then
       --admin "$A_ADMIN" --max_age 900 2>/dev/null | tail -1)
     inv "$ADMIN" "$ORACLE_ID" set_route --asset "$XLM"   --oracle "$REFLECTOR_CEX" --symbol XLM  --factor 10000000 >/dev/null 2>&1
     inv "$ADMIN" "$ORACLE_ID" set_route --asset "$USDC"  --oracle "$REFLECTOR_CEX" --symbol USDC --factor 10000000 >/dev/null 2>&1
-    # 1 CETES test token = 1 Mexican peso of bond value.
-    inv "$ADMIN" "$ORACLE_ID" set_route --asset "$CETES" --oracle "$REFLECTOR_FX"  --symbol MXN  --factor 10000000 >/dev/null 2>&1
+    # A real CETES token is worth ~1.2 pesos (accrued interest; checked against mainnet, Dec 2026).
+    inv "$ADMIN" "$ORACLE_ID" set_route --asset "$CETES" --oracle "$REFLECTOR_FX"  --symbol MXN  --factor 12000000 >/dev/null 2>&1
   else
     log "Demo price feed (SEP-40, prices set by hand)"
     ORACLE_ID=$(stellar contract deploy --wasm $W/price_feed.wasm --source-account "$ADMIN" $NET --alias nl-price-feed -- \
