@@ -392,7 +392,7 @@ function renderOverview(s: State) {
   const neverliq = `<b class="s-safe big">~${pct(s.vaultMin, 0)}</b>`;
   const maxBlend = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
-    return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b><small>of the collateral value</small>` : "—";
+    return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b>` : "—";
   };
   const free = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
@@ -415,7 +415,7 @@ function renderOverview(s: State) {
     row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
     row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto",
       rate: s.yields.xbtcRate === undefined ? "—" : `<b>${apr(toApy(s.yields.xbtcRate / 10_000))}</b>`,
-      max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b><small>of the collateral value</small>` : "—",
+      max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b>` : "—",
       free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
   ];
   rows.push(`<tr class="soon">
