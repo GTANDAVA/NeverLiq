@@ -44,7 +44,7 @@ try {
   await step("Create Shield", "#mkshield");
   await step("Deposit 4,000 XLM", "#bdep");
   await step("Borrow to health 1.40", "#b140");
-  log(`loan: ${await text("#loan .grid")}`);
+  log(`loan: ${(await page.locator("#loan .grid").last().innerText()).replace(/\s+/g, " ")}`);
   await page.goto(URL + "/#demo");
   await step("Demo shock XLM -24 %", '[data-shock="XLM"][data-bps="2400"]');
   await page.waitForTimeout(3000);

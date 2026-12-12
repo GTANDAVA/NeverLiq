@@ -181,17 +181,17 @@ rescue happening before the liquidation.
 - **Block 6 done**: pool C, EquitX xBTC (XLM collateral, xBTC debt).
   - EquitX xAsset contract: the exact code live on mainnet, fetched unchanged
     (`vendor/equitx`, Apache 2.0), redeployed on testnet with a 110 % minimum
-    ratio and no interest. It reads XLM and BTC by symbol: `price-adapter` now
+    ratio (first without interest, see block 8). It reads XLM and BTC by symbol: `price-adapter` now
     answers `Other(symbol)` through `set_alias` (same Reflector price, same demo shock).
   - `contracts/cdp-shield`: the borrower's CDP held by a Shield (open, add or
-    withdraw XLM, borrow, repay; `rescue` for the engine only). 5 tests against
+    withdraw XLM, borrow, repay; `rescue` for the engine only). 6 tests against
     the real EquitX code.
   - Engine: reads both kinds of Shield (`kind()`: 0 Blend, 1 EquitX). An EquitX
     CDP is seen like a Blend position with collateral factor = 1 ÷ minimum ratio
     and liability factor = 1, so health 1.0 = the EquitX liquidation line and the
     same rescue formula applies. Liquidation cost on EquitX: all the XLM goes to
     the stability pool, i.e. the borrower loses what is above the debt (about 10 %
-    at 110 %): fee cap = min(5 %, half of 10 %) = 5 %. 12 engine tests.
+    at 110 %): fee cap = min(5 %, half of 10 %) = 5 %. 13 engine tests.
   - The vault holds USDC, so pool C is rescued by xBTC holders (outside rescuers).
     Live: XLM −24 %, health 1.065 → 1.250, fee 1.4 %, 0.0028 xBTC repaid for
     1,466 XLM. Same again from the web app ("Rescue with xBTC"): 1.07 → 1.25.
@@ -220,3 +220,15 @@ rescue happening before the liquidation.
     received 486 XLM + the unused USDC. Same from the web app ("Rescue with a
     pledge", 1.064 → 1.250). Cancel live: 498.50 USDC back to the backer.
   - Pledge desk: [CCC5BJMK32BMKBTAEADYSALE22L7PPXNX5DWUTTJ6JO6BIIHFUXZ2SPX](https://stellar.expert/explorer/testnet/contract/CCC5BJMK32BMKBTAEADYSALE22L7PPXNX5DWUTTJ6JO6BIIHFUXZ2SPX)
+- **Block 8 done**: pools with the settings read on mainnet (12 Dec 2026), `scripts/mainnet-like-pools.sh`.
+  - Pool A copies Blend "Fixed v2.1" (XLM 0.75 / 0.75, USDC 0.95 / 0.95): liquidation penalty
+    (1 − 0.75 × 0.95) ÷ 2 = 14.4 %, maximum loan 71 %. Pool B copies the Etherfuse pool
+    (CETES 0.80 / 0.80): penalty 12 %, maximum loan 76 %.
+  - EquitX at 1 % interest a year, as on mainnet. EquitX collects it in XLM before any repayment,
+    which blocked the first CDP Shield (found by a test). The Shield now pays it from the
+    borrower's collateral and puts the unused XLM back. Limit: under 110 % EquitX refuses that
+    withdrawal, so the rescue must happen before (the engine opens at health 1.10 = 121 %).
+  - CETES price = MXN rate × 1.2 (accrued interest), in line with the mainnet price.
+  - Pool A: [CDLA7O54XX5OI76PFU7WUVIMIVQHYUOF76OJKK73F75OTAK63J546UV2](https://stellar.expert/explorer/testnet/contract/CDLA7O54XX5OI76PFU7WUVIMIVQHYUOF76OJKK73F75OTAK63J546UV2)
+  - Pool B: [CCSO6HZAC4I54BBJHXMGJ6ZETVUTPJHNHUV6FC4M66CHVW4EEYNJEZVA](https://stellar.expert/explorer/testnet/contract/CCSO6HZAC4I54BBJHXMGJ6ZETVUTPJHNHUV6FC4M66CHVW4EEYNJEZVA)
+  - xBTC (pool C): [CBV26YED6SI4OLEH3WBEEU3PMSULMBSERSBTKT5AKYYEQADCV22CB5V5](https://stellar.expert/explorer/testnet/contract/CBV26YED6SI4OLEH3WBEEU3PMSULMBSERSBTKT5AKYYEQADCV22CB5V5)

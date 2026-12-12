@@ -92,3 +92,36 @@ fn only_the_engine_rescues_and_it_must_be_funded() {
     assert!(w.shield.try_rescue(&rescuer, &(ONE / 100), &(10 * ONE)).is_err());
     let _ = &w.engine;
 }
+
+/// Mainnet EquitX charges 1 % a year: everything must still work a month later.
+#[test]
+fn interest_of_one_percent_does_not_block_the_shield() {
+    use soroban_sdk::testutils::Ledger;
+    let w = setup();
+    let sym = |s: &str| Symbol::new(&w.e.env, s);
+    w.e.env.ledger().with_mut(|l| l.timestamp = 1_797_000_000);
+    w.e.reflector.set(&sym("XLM"), &(testkit::R14 / 4));
+    w.e.reflector.set(&sym("BTC"), &(100_000 * testkit::R14));
+    w.e.xbtc.set_interest_rate(&100);
+    open(&w);
+    w.e.env.ledger().with_mut(|l| l.timestamp += 30 * 86_400);
+    w.e.reflector.set(&sym("XLM"), &(testkit::R14 / 4));
+    w.e.reflector.set(&sym("BTC"), &(100_000 * testkit::R14));
+    let due = w.e.xbtc.get_accrued_interest(&w.shield.address).amount_in_xlm;
+    assert!(due > 20 * ONE && due < 25 * ONE, "due {}", due); // $7,000 x 1 % / 12 = $5.8 = 23 XLM
+    let xlm = TokenClient::new(&w.e.env, &w.e.xlm);
+
+    let c = w.shield.repay(&(ONE / 100));
+    assert_eq!(c.asset_lent, 6 * ONE / 100);
+    assert_eq!(xlm.balance(&w.shield.address), 0); // nothing sleeps on the Shield
+    let paid = 40_000 * ONE - c.xlm_deposited;
+    assert!(paid > 0 && paid <= due, "paid {}", paid);
+
+    let rescuer = Address::generate(&w.e.env);
+    TokenClient::new(&w.e.env, &w.e.xbtc.address).transfer(&w.owner, &w.shield.address, &(2 * ONE / 100));
+    let c = w.shield.rescue(&rescuer, &(2 * ONE / 100), &(5_000 * ONE));
+    assert_eq!(c.asset_lent, 4 * ONE / 100);
+    assert_eq!(c.status, CDPStatus::Open);
+    assert_eq!(xlm.balance(&rescuer), 5_000 * ONE);
+    assert_eq!(xlm.balance(&w.shield.address), 0);
+}

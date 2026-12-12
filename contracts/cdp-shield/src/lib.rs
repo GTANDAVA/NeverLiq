@@ -158,7 +158,8 @@ impl CdpShield {
         cfg.owner.require_auth();
         let me = env.current_contract_address();
         TokenClient::new(&env, &cfg.debt).transfer(&cfg.owner, &me, &amount);
-        XAssetClient::new(&env, &cfg.pool).repay_debt(&me, &amount);
+        let x = XAssetClient::new(&env, &cfg.pool);
+        repay_with_interest(&env, &cfg, &x, amount);
         Ok(Self::cdp(env))
     }
 
@@ -187,7 +188,7 @@ impl CdpShield {
             return Err(Error::NotFunded);
         }
         let x = XAssetClient::new(&env, &cfg.pool);
-        x.repay_debt(&me, &debt_repaid);
+        repay_with_interest(&env, &cfg, &x, debt_repaid);
         x.withdraw_collateral(&me, &collateral_out);
         TokenClient::new(&env, &cfg.collateral).transfer(&me, &rescuer, &collateral_out);
         Rescued {
@@ -214,6 +215,31 @@ fn positive(amount: i128) -> Result<(), Error> {
         Err(Error::InvalidAmount)
     } else {
         Ok(())
+    }
+}
+
+/// EquitX collects interest in XLM when debt is repaid. The Shield pays it with
+/// its own XLM and takes what is missing from the borrower's collateral, so a
+/// rescue never waits for the borrower. XLM not used goes back to the collateral.
+fn repay_with_interest(env: &Env, cfg: &Config, x: &XAssetClient, amount: i128) {
+    let me = env.current_contract_address();
+    let due = x.get_accrued_interest(&me).approval_amount;
+    if due <= 0 {
+        x.repay_debt(&me, &amount);
+        return;
+    }
+    let xlm = TokenClient::new(env, &cfg.collateral);
+    let missing = due - xlm.balance(&me);
+    if missing > 0 {
+        x.withdraw_collateral(&me, &missing);
+    }
+    xlm.approve(&me, &cfg.pool, &due, &(env.ledger().sequence() + 1));
+    x.repay_debt(&me, &amount);
+    xlm.approve(&me, &cfg.pool, &0, &env.ledger().sequence());
+    let unused = xlm.balance(&me);
+    if unused > 0 {
+        allow_xlm_pull(env, cfg, unused);
+        x.add_collateral(&me, &unused);
     }
 }
 

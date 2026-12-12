@@ -101,3 +101,36 @@ fn healthy_cdp_cannot_be_auctioned() {
     let w = setup();
     assert_eq!(w.engine.try_open(&w.shield.address), Err(Ok(Error::NotAtRisk)));
 }
+
+/// Mainnet EquitX charges 1 % a year: a rescue a month later pays it from the collateral.
+#[test]
+fn rescue_works_with_mainnet_interest() {
+    let w = setup();
+    let sym = |s: &str| soroban_sdk::Symbol::new(&w.e.env, s);
+    let prices = |t: u64| {
+        w.e.env.ledger().with_mut(|l| l.timestamp = t);
+        w.e.reflector.set(&sym("XLM"), &(testkit::R14 / 4));
+        w.e.reflector.set(&sym("BTC"), &(100_000 * testkit::R14));
+    };
+    prices(1_797_000_000);
+    w.e.xbtc.set_interest_rate(&100);
+    let owner = Address::generate(&w.e.env);
+    w.e.mint_xlm(&owner, 40_000 * ONE);
+    let id = w.e.env.register(
+        CdpShield,
+        (owner, w.engine.address.clone(), w.e.xbtc.address.clone(), w.e.xlm.clone()),
+    );
+    let shield = CdpShieldClient::new(&w.e.env, &id);
+    shield.open(&(40_000 * ONE), &(65 * ONE / 1000));
+
+    prices(1_797_000_000 + 30 * 86_400);
+    assert!(w.e.xbtc.get_accrued_interest(&id).amount > 0);
+    w.e.adapter.set_shock(&w.e.xlm, &2_400);
+    w.engine.open(&id);
+    w.e.env.ledger().with_mut(|l| l.sequence_number += 20);
+    let r = rescuer_with_xbtc(&w);
+    w.engine.accept(&id, &r, &0_0100000);
+    let after = w.engine.health(&id);
+    assert!(close_to(after.hf, 1_2500000, 20_000), "hf after {}", after.hf);
+    assert_eq!(shield.cdp().status, CDPStatus::Open);
+}

@@ -22,7 +22,8 @@ const kit = new PasskeyKit({
 const $ = (id: string) => document.getElementById(id)!;
 const KEY_ID = "neverliq:key-id";
 /** Where this browser remembers a wallet's Shield on a pool (pool A keeps its first key). */
-const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => (p === "A" ? `neverliq:shield:${w}` : `neverliq:shield:${w}:${p}`);
+// The pool address is part of the key: a Shield belongs to one pool deployment.
+const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => `neverliq:shield:${w}:${p}:${{ A: NL.POOL_A, B: NL.POOL_B, C: NL.XBTC }[p].slice(-6)}`;
 const explorer = (id: string) =>
   `https://stellar.expert/explorer/testnet/${id.startsWith("G") ? "account" : "contract"}/${id}`;
 const short = (id: string) => `${id.slice(0, 5)}…${id.slice(-4)}`;
@@ -129,9 +130,9 @@ const KIND: Record<Kind, string> = { crypto: "Crypto", bond: "Tokenized bond", s
 const kindTag = (k: Kind) => `<span class="kind k-${k}">${KIND[k]}</span>`;
 
 const POOLS = {
-  A: { name: "Blend pool A", kind: "crypto" as Kind, coll: "XLM", debt: "USDC", what: "Stellar lumens", liq: "~22 %", liqNote: "Blend liquidation bonus" },
-  B: { name: "Blend pool B", kind: "bond" as Kind, coll: "CETES", debt: "USDC", what: "Mexican Treasury bills (Etherfuse CETES)", liq: "~22 %", liqNote: "Blend liquidation bonus" },
-  C: { name: "EquitX xBTC", kind: "crypto" as Kind, coll: "XLM", debt: "xBTC", what: "synthetic Bitcoin debt", liq: "~10 %", liqNote: "all collateral above the debt" },
+  A: { name: "Blend pool A", kind: "crypto" as Kind, coll: "XLM", debt: "USDC", what: "Stellar lumens" },
+  B: { name: "Blend pool B", kind: "bond" as Kind, coll: "CETES", debt: "USDC", what: "Mexican Treasury bills (Etherfuse CETES)" },
+  C: { name: "EquitX xBTC", kind: "crypto" as Kind, coll: "XLM", debt: "xBTC", what: "synthetic Bitcoin debt" },
 };
 
 async function balance(token: string, who: string): Promise<bigint> {
@@ -193,7 +194,8 @@ async function loadYields() {
     const S12 = 1e12;
     const supplied = (Number(u.data.b_supply) * Number(u.data.b_rate)) / S12;
     const borrowed = (Number(u.data.d_supply) * Number(u.data.d_rate)) / S12;
-    return { collCFactor: Number(x.config.c_factor) / ONE, usdcLFactor: Number(u.config.l_factor) / ONE, usdcFree: BigInt(Math.floor(supplied - borrowed)) };
+    return { collCFactor: Number(x.config.c_factor) / ONE, usdcLFactor: Number(u.config.l_factor) / ONE, // Blend refuses a loan that would push the pool over its maximum usage.
+      usdcFree: BigInt(Math.max(0, Math.floor((supplied * Number(u.config.max_util)) / ONE - borrowed))) };
   };
   const [a, b, xbtcRate, rescues, since, aInfo, bInfo, xbtcRatio] = await Promise.all([
     pool(NL.POOL_A).catch(() => undefined),
@@ -405,24 +407,24 @@ function renderOverview(s: State) {
   const row = (o: { pool: string; id: string; coll: string; debt: string; kind: Kind; rate: string; max: string; free: string; liq: string; cta: string }) => `<tr>
       <td><div class="asset">${pair(o.coll, o.debt)}<div><b>${o.pool}</b><small><a href="${explorer(o.id)}" target="_blank" rel="noopener">contract ↗</a></small></div></div></td>
       <td><b>${o.coll} → ${o.debt}</b> ${kindTag(o.kind)}</td>
-      <td class="liq"><b class="s-danger big">−${o.liq}</b></td>
+      <td class="liq"><b class="s-danger big">${o.liq === "—" ? "—" : "−" + o.liq}</b></td>
       <td class="nl">${neverliq}</td>
       <td>${o.rate}</td><td>${o.max}</td><td>${o.free}</td>
       <td class="go">${o.cta}</td>
     </tr>`;
   const rows = [
-    row({ pool: "Blend", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
-    row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
+    row({ pool: "Blend", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: penalty("A", s), cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
+    row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: penalty("B", s), cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
     row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto",
       rate: s.yields.xbtcRate === undefined ? "—" : `<b>${apr(toApy(s.yields.xbtcRate / 10_000))}</b>`,
       max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b>` : "—",
-      free: `<b style="white-space:nowrap">On demand</b>`, liq: "10 %", cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
+      free: `<b style="white-space:nowrap">On demand</b>`, liq: penalty("C", s), cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
   ];
   rows.push(`<tr class="soon">
       <td><div class="asset">${pair("NVDA", "USDC")}<div><b>NVIDIA</b> <span class="pill s-soon">coming soon</span><small>${nvdaCell(s)}</small></div></div></td>
       <td><b>NVDA → USDC</b> ${kindTag("stock")}</td>
-      <td class="liq"><b class="s-danger big">−22 %</b></td>
-      <td class="nl">${neverliq}</td>
+      <td class="liq">—</td>
+      <td class="nl">—</td>
       <td colspan="3" class="muted">Same Blend v2 pool design, priced by the NeverLiq price robot</td>
       <td class="go"><button class="btn sm" disabled>Soon</button></td>
     </tr>`);
@@ -467,6 +469,14 @@ function collFactor(p: LoanPool, s: State): number {
   return s.yields.pools?.[p]?.collCFactor ?? 0.75;
 }
 const debtFactor = (p: LoanPool, s: State) => (p === "C" ? 1 : s.yields.pools?.[p]?.usdcLFactor ?? 0.75);
+
+/** What a liquidation costs the borrower, from the pool's own settings:
+ *  Blend v2 gives (1 − c × l) ÷ 2 to the liquidator; EquitX keeps all the XLM above the debt. */
+function penalty(p: LoanPool, s: State): string {
+  if (p === "C") return s.yields.xbtcRatio ? `${Math.round(s.yields.xbtcRatio / 100 - 100)} %` : "—";
+  const x = s.yields.pools?.[p];
+  return x ? `${Math.round((1 - x.collCFactor * x.usdcLFactor) * 50)} %` : "—";
+}
 
 /** The pool behind "My loan": where it is and what it costs, read from the pool. */
 function poolPanel(s: State, p: LoanPool = loanPool()) {
@@ -603,7 +613,7 @@ async function renderLoan(s: State) {
   const opened = p !== "C" || (cdp && Number(cdp.asset_lent) > 0);
   loanSteps(debtUsd > 0 ? 4 : 3, p);
   const debtText = p === "C" ? `${cdp ? fmt(cdp.asset_lent, 6) : "0"} xBTC` : `${fmt(debtUsd)} USDC`;
-  const liq = p === "C" ? "~10 %" : "~22 %";
+  const liq = penalty(p, s);
   const actions = opened
     ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn" id="bdep">Deposit</button></label>
        <label class="field"><input id="bor" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to borrow" /><span>${c.debt}</span><button class="btn" id="bbor">Borrow</button></label>
@@ -618,7 +628,7 @@ async function renderLoan(s: State) {
     <div class="grid">
       <div class="stat"><small>Collateral value</small><b>$${fmt(coll)}</b></div>
       <div class="stat"><small>Debt</small><b>${debtText}</b></div>
-      <div class="stat"><small>If liquidated</small><b class="s-danger">${liq} ${p === "C" ? "lost" : "bonus"}</b></div>
+      <div class="stat"><small>If liquidated</small><b class="s-danger">−${liq}</b></div>
       <div class="stat"><small>If rescued</small><b class="s-safe">≤ 5 % fee</b></div>
     </div>
     <div class="actions">${actions}</div>`;
@@ -802,7 +812,7 @@ function renderVault(s: State) {
   const real = price !== undefined && days !== undefined ? realizedApr(price, days) : undefined;
   const growth = price !== undefined ? price - 1 : undefined;
   const fees = earned(s.yields.rescues, NL.VAULT);
-  const window = days === undefined ? "" : days < 1 ? `since launch, ${Math.max(1, Math.round(days * 24))} h ago: too early to annualize` : `annualized over ${days.toFixed(1)} days`;
+  const window = days === undefined ? "" : days < 30 ? `since launch, ${days < 1 ? `${Math.max(1, Math.round(days * 24))} h` : `${days.toFixed(1)} days`} ago` : `annualized over ${days.toFixed(1)} days`;
   $("vault").innerHTML = `
     <div class="kpis">
       <div class="kpi"><small>Total value</small><b>$${fmt(v.value)}</b></div>
@@ -813,7 +823,8 @@ function renderVault(s: State) {
     </div>
     <p class="note"><b>Not a promised rate.</b> The vault earns only when it rescues a loan (a fee of ${pct(s.vaultMin, 0)} to ${pct(s.maxFee, 0)} on the debt it repays),
       so its yield depends on how often prices fall. The collateral it receives moves with its market price until it is sold.
-      "Yield earned" is the share price growth since the first deposit${s.yields.since ? ` (${s.yields.since.toISOString().slice(0, 10)})` : ""}, shown once there is a full day of history.</p>
+      "Yield earned" is the share price growth since the first deposit${s.yields.since ? ` (${s.yields.since.toISOString().slice(0, 10)})` : ""}, shown per year only after 30 days of history.
+      On testnet the price drops are simulated, so it says nothing about a future yield.</p>
     <div class="tbl"><table>
       <tr><th>Asset</th><th>Held</th><th>Where it comes from</th></tr>
       <tr><td><div class="asset">${coin("USDC")}USDC</div></td><td>${fmt(v.usdc)}</td><td class="muted">Depositors; spent on rescues</td></tr>

@@ -21,6 +21,7 @@
 #   REUSE_CORE=deployments/x.env bash scripts/...        keep tokens + Blend core
 #   REUSE=deployments/x.env bash scripts/...             keep tokens, Blend, oracle, pools:
 #                                                        redeploy NeverLiq, fresh loans
+# Then: bash scripts/mainnet-like-pools.sh   pools A, B, C with the settings read on mainnet
 # Addresses are saved as stellar CLI aliases (nl-*) and in deployments/testnet.env
 
 set -euo pipefail

@@ -73,6 +73,6 @@ echo "== 4. Demo reset"
 send "$ADMIN_ID" "$ORACLE_ID" set_shock --asset "$XLM" --bps 0 >/dev/null
 H=$(view "$ENGINE" health --shield "$SHIELD")
 MORE=$(awk -v c="$(echo "$H" | field collateral)" -v l="$(echo "$H" | field liability)" \
-  'BEGIN { printf "%d", (c / 1.40 - l) * 0.75 * 0.999 }')
+  'BEGIN { printf "%d", (c / 1.40 - l) * 0.95 * 0.999 }')
 [ "$MORE" -gt 0 ] && send "$BORROWER_ID" "$SHIELD" borrow --amount "$MORE" >/dev/null
 echo "   shock removed, loan back to health $(fmt "$(view "$ENGINE" health --shield "$SHIELD" | field hf)")"

@@ -32,12 +32,18 @@ bash scripts/pledge-demo.sh             # a 500 USDC pledge in a Trustless Work 
 
 | Pool | Protocol | Collateral type | Collateral → Debt | Liquidation cost avoided |
 |---|---|---|---|---|
-| A | Blend v2 | crypto | XLM → USDC | ~22 % liquidation bonus |
-| B | Blend v2 | tokenized bond (Mexican Treasury bills) | CETES → USDC | ~22 % liquidation bonus |
+| A | Blend v2 | crypto | XLM → USDC | ~14 % liquidation penalty |
+| B | Blend v2 | tokenized bond (Mexican Treasury bills) | CETES → USDC | ~12 % liquidation penalty |
 | C | EquitX | crypto | XLM → xBTC | all collateral above the debt (~10 %) |
-| D (coming soon) | Blend v2 | stock | NVDA → USDC | ~22 % liquidation bonus; price from the NeverLiq price robot |
+| D (coming soon) | Blend v2 | stock | NVDA → USDC | set when the pool opens; price from the NeverLiq price robot |
 
 Addresses of the live deployment: `deployments/testnet.env`.
+
+The pools run on testnet with **the settings read on mainnet** on 12 December 2026 (`scripts/mainnet-like-pools.sh`):
+A = Blend "Fixed v2.1", B = the Etherfuse pool (its mainnet original is currently frozen), C = EquitX xBTC
+(110 % minimum ratio, 1 % interest a year). The app computes the penalty, the maximum loan and the borrow rate live from
+these contracts. What is simulated: tokens are test tokens, and the demo lender supplies 200,000 USDC
+to each Blend pool and borrows 158,000 back, so the pool sits near its 80 % target usage.
 
 ## Web app (passkey wallet)
 
@@ -53,7 +59,7 @@ One page at a time from a side menu (a menu button on phones), night or day mode
 1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
 2. **Shield**: the user picks a pool (Blend A: XLM → USDC, Blend B: CETES → USDC, EquitX: XLM → xBTC) and the app deploys their own Shield on it, with test funds (XLM, or CETES from the tap). Deposit, borrow and repay are signed with the passkey; on EquitX one step deposits XLM and mints xBTC to health 1.40. A 4-step tracker shows what is done, and a pool panel shows its contract, rates, usage and how much can be borrowed.
 3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
-4. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized after a full day) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
+4. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized only after 30 days) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
 5. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
 6. **Demo controls** (local dev server only): an on-chain −24 % shock on XLM (pool A), CETES (pool B) or XLM as seen by pool C, and its reset.
 

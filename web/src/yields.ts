@@ -85,9 +85,9 @@ export async function firstDeposit(server: rpc.Server, vault: string): Promise<D
 /** Fees a rescuer earned: debt repaid x fee (both 7 decimals), in the debt's units. */
 export const feeEarned = (r: Rescue) => (r.debtRepaid * r.fee) / BigInt(S7);
 
-/** Realized yearly yield from a share price that started at 1, over `days`; undefined below 1 day. */
+/** Realized yearly yield from a share price that started at 1, over `days`; undefined below 30 days (too short to annualize honestly). */
 export function realizedApr(sharePrice: number, days: number): number | undefined {
-  if (!(days >= 1) || !(sharePrice > 0)) return undefined;
+  if (!(days >= 30) || !(sharePrice > 0)) return undefined;
   return (sharePrice - 1) * (365 / days);
 }
 
