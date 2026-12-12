@@ -437,7 +437,7 @@ function renderOverview(s: State) {
       <td class="go"><button class="btn sm" disabled>Soon</button></td>
     </tr>`);
   $("markets").innerHTML = `<table>
-    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq${avgFee !== undefined ? `, average of ${fees.length}` : ""} · max ${pct(s.maxFee, 0)}</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
+    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
     ${rows.join("")}</table>`;
 
   // The three kinds of collateral at a glance.
