@@ -396,7 +396,7 @@ function renderOverview(s: State) {
   };
   const free = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
-    return p ? `<b>${fmt(p.usdcFree, 0)}</b><small>USDC left to borrow</small>` : "—";
+    return p ? `<b>$${fmt(p.usdcFree, 0)}</b>` : "—";
   };
   const rate = (k: "A" | "B") => {
     const r = s.yields.rates[k];
@@ -416,7 +416,7 @@ function renderOverview(s: State) {
     row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto",
       rate: s.yields.xbtcRate === undefined ? "—" : `<b>${apr(toApy(s.yields.xbtcRate / 10_000))}</b>`,
       max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b>` : "—",
-      free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
+      free: `<b style="white-space:nowrap">On demand</b>`, liq: "10 %", cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
   ];
   rows.push(`<tr class="soon">
       <td><div class="asset">${pair("NVDA", "USDC")}<div><b>NVIDIA</b> <span class="pill s-soon">coming soon</span><small>${nvdaCell(s)}</small></div></div></td>

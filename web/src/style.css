@@ -247,4 +247,4 @@ td.cost small { font-weight: 400; white-space: normal; }
 .pick small { color: var(--muted); font-weight: 400; font-size: 12px; }
 .pick.on { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
 .pick:hover { border-color: var(--yellow); }
-#markets th, #markets td { padding-left: 10px; padding-right: 10px; }
+#markets th, #markets td { padding-left: 9px; padding-right: 9px; }
