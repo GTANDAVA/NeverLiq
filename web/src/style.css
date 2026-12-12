@@ -233,6 +233,9 @@ td.cost small { font-weight: 400; white-space: normal; }
 #markets th.nl, #markets td.nl { background: color-mix(in srgb, var(--safe) 10%, transparent); }
 #markets .asset b { display: inline; }
 #markets td .kind { margin-top: 4px; display: inline-block; }
-#markets .asset .btn { margin-top: 8px; display: inline-flex; white-space: nowrap; }
+/* the action stays at the end of each row, pinned to the right edge when the table scrolls */
+#markets .go { position: sticky; right: 0; background: var(--surface); text-align: right; box-shadow: -8px 0 12px -10px rgba(0,0,0,.35); }
+#markets .go .btn { white-space: nowrap; }
+#markets tr.soon .go { background: var(--surface); }
 .btn.sm { padding: 6px 14px; font-size: 13px; }
 .btn[disabled] { opacity: .5; cursor: not-allowed; }
