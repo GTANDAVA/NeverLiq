@@ -186,14 +186,22 @@ async function loadYields() {
     const [r, c] = await Promise.all([read(id, "get_reserve", { asset: NL.USDC }), read(id, "get_config")]);
     return blendRates(r.config, r.data, Number(c.bstop_rate));
   };
-  const [a, b, xbtcRate, rescues, since] = await Promise.all([
+  const poolA = async () => {
+    const [x, u] = await Promise.all([read(NL.POOL_A, "get_reserve", { asset: NL.XLM }), read(NL.POOL_A, "get_reserve", { asset: NL.USDC })]);
+    const S12 = 1e12;
+    const supplied = (Number(u.data.b_supply) * Number(u.data.b_rate)) / S12;
+    const borrowed = (Number(u.data.d_supply) * Number(u.data.d_rate)) / S12;
+    return { xlmCFactor: Number(x.config.c_factor) / ONE, usdcLFactor: Number(u.config.l_factor) / ONE, usdcFree: BigInt(Math.floor(supplied - borrowed)) };
+  };
+  const [a, b, xbtcRate, rescues, since, aInfo] = await Promise.all([
     pool(NL.POOL_A).catch(() => undefined),
     pool(NL.POOL_B).catch(() => undefined),
     read<number>(NL.XBTC, "get_interest_rate").then(Number).catch(() => undefined),
     rescueHistory(server, NL.ENGINE).catch(() => undefined),
     firstDeposit(server, NL.VAULT).catch(() => undefined),
+    poolA().catch(() => undefined),
   ]);
-  return { rates: { A: a, B: b } as Record<string, Rates | undefined>, xbtcRate, rescues, since };
+  return { rates: { A: a, B: b } as Record<string, Rates | undefined>, xbtcRate, rescues, since, poolA: aInfo };
 }
 
 /** What a group of rescuers earned (USDC loans only: pool C is repaid in xBTC). */
@@ -414,6 +422,22 @@ function nvdaCell(s: State) {
   return `<span class="hfv num">$${fmt(s.nvda.price, 2)}</span><small><span class="robot">price robot</span> · ${ago(s.nvda.age)}</small>`;
 }
 
+/** The Blend pool behind "My loan": where it is and what it costs, read from the pool. */
+function poolPanel(s: State) {
+  const r = s.yields.rates.A;
+  const p = s.yields.poolA;
+  return `<div class="poolinfo">
+      <div class="asset">${pair("XLM", "USDC")}<div><b>Blend pool A</b> <span class="tag">Blend v2 · testnet</span><small>Pool contract ${link(NL.POOL_A)} · prices ${link(NL.ORACLE_ID, "Reflector adapter")}</small></div></div>
+      <div class="grid">
+        <div class="stat"><small>Borrow rate (USDC)</small><b>${apr(r?.borrowApr)}</b><small>variable, APR</small></div>
+        <div class="stat"><small>Deposit rate (USDC)</small><b>${apr(r?.supplyApr)}</b><small>paid to USDC lenders</small></div>
+        <div class="stat"><small>Pool usage</small><b>${r ? (r.util * 100).toFixed(1) + " %" : "—"}</b><small>${p ? fmt(p.usdcFree, 0) + " USDC free to borrow" : ""}</small></div>
+        <div class="stat"><small>XLM counts for</small><b>${p ? Math.round(p.xlmCFactor * 100) + " %" : "—"}</b><small>of its value as collateral</small></div>
+      </div>
+      <p class="note">Your XLM stays in your Shield's Blend position, it earns no interest. The borrow rate moves with pool usage (Blend's rate curve). NeverLiq adds no fee on the loan itself: a fee is paid only if your loan is rescued.</p>
+    </div>`;
+}
+
 /** The 4 steps to a protected loan, each done, current or still ahead. */
 function loanSteps(done: number) {
   const steps = [
@@ -442,7 +466,8 @@ async function renderLoan(s: State) {
         <button class="btn primary" id="create2">Create passkey wallet</button>
       </div>`;
     $("create2").onclick = () => $("create").click();
-    el.hidden = true;
+    el.innerHTML = poolPanel(s);
+    el.hidden = false;
     return;
   }
   el.hidden = false;
@@ -465,6 +490,7 @@ async function renderLoan(s: State) {
       <p class="muted">A <b>Shield</b> is your own small contract that holds your Blend position.
         You alone can deposit, borrow, repay and withdraw. The NeverLiq engine can do one thing only:
         let a rescuer repay part of your debt when you are at risk, within a capped fee.</p>
+      ${poolPanel(s)}
       <div><button class="btn primary" id="mkshield">Create my Shield</button></div>`;
     $("mkshield").onclick = () =>
       act("Creating your Shield", async () => {
@@ -484,6 +510,7 @@ async function renderLoan(s: State) {
   const debt = h ? Number(h.liability) * 0.75 : 0;
   loanSteps(debt > 0 ? 4 : 3);
   el.innerHTML = `
+    ${poolPanel(s)}
     <h3>Shield ${link(shield)} ${l ? status(l, s.trigger) : ""}</h3>
     ${gauge(h?.hf, true)}
     <div class="grid">

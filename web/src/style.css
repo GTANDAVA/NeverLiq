@@ -218,3 +218,9 @@ td.cost small { font-weight: 400; white-space: normal; }
 .steps.track li.done .n { background: var(--safe); color: #0f0f0f; }
 .steps.track li.now { border-color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
 .steps.track li:not(.done):not(.now) { opacity: .6; }
+
+/* "My loan": the Blend pool behind the loan */
+.poolinfo { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 4px 0 18px; display: flex; flex-direction: column; gap: 14px; }
+.poolinfo .stat small + b + small { color: var(--muted); font-size: 12px; }
+.poolinfo .note { margin: 0; }
+.poolinfo .asset small { display: block; margin-top: 2px; }
