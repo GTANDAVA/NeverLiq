@@ -395,11 +395,8 @@ function renderOverview(s: State) {
   risk.textContent = String(atRisk);
 
   // One column per borrower question; the demo loans' health lives on the Rescue market page.
-  const fees = s.yields.rescues ?? [];
-  const avgFee = fees.length ? fees.reduce((a, r) => a + r.fee, 0n) / BigInt(fees.length) : undefined;
-  const neverliq = avgFee !== undefined
-    ? `<b class="s-safe big">−${pct(avgFee)}</b>`
-    : `<b class="s-safe big">≤ −${pct(s.maxFee, 0)}</b>`;
+  // Target, not a promise: the fee at which the Vault steps in (read on-chain). The hard cap is s.maxFee.
+  const neverliq = `<b class="s-safe big">~${pct(s.vaultMin, 0)}</b>`;
   const maxBlend = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
     return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b><small>of the collateral value</small>` : "—";
@@ -437,7 +434,7 @@ function renderOverview(s: State) {
       <td class="go"><button class="btn sm" disabled>Soon</button></td>
     </tr>`);
   $("markets").innerHTML = `<table>
-    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
+    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq · target</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
     ${rows.join("")}</table>`;
 
   // The three kinds of collateral at a glance.
