@@ -52,6 +52,13 @@ export async function ensureFeePayer(): Promise<Keypair> {
   return kp;
 }
 
+/** Replace the fee payer with a new friendbot-funded account (testnet only). */
+export async function renewFeePayer(): Promise<Keypair> {
+  localStorage.removeItem(FEE_PAYER_KEY);
+  for (const k of [...clients.keys()]) if (k.endsWith(":true")) clients.delete(k);
+  return ensureFeePayer();
+}
+
 // ---------------------------------------------------------------- clients
 
 const clients = new Map<string, Promise<contract.Client>>();
@@ -165,7 +172,11 @@ export async function deployShield(owner: string) {
 
 /** Send test XLM from the fee payer to the passkey wallet (testnet only). */
 export async function fundWallet(wallet: string, xlm: number) {
-  const kp = await ensureFeePayer();
+  let kp = await ensureFeePayer();
+  // Friendbot gives the fee payer 10,000 test XLM once. When what is left cannot cover this gift
+  // (plus a margin for fees), start a fresh fee payer: friendbot funds each new account.
+  const left = BigInt(await read(NL.XLM, "balance", { id: kp.publicKey() }));
+  if (left < BigInt(Math.round((xlm + 100) * 1e7))) kp = await renewFeePayer();
   const tx = await build(NL.XLM, "transfer", {
     from: kp.publicKey(),
     to: wallet,
