@@ -186,22 +186,24 @@ async function loadYields() {
     const [r, c] = await Promise.all([read(id, "get_reserve", { asset: NL.USDC }), read(id, "get_config")]);
     return blendRates(r.config, r.data, Number(c.bstop_rate));
   };
-  const poolA = async () => {
-    const [x, u] = await Promise.all([read(NL.POOL_A, "get_reserve", { asset: NL.XLM }), read(NL.POOL_A, "get_reserve", { asset: NL.USDC })]);
+  const poolInfo = async (id: string, coll: string) => {
+    const [x, u] = await Promise.all([read(id, "get_reserve", { asset: coll }), read(id, "get_reserve", { asset: NL.USDC })]);
     const S12 = 1e12;
     const supplied = (Number(u.data.b_supply) * Number(u.data.b_rate)) / S12;
     const borrowed = (Number(u.data.d_supply) * Number(u.data.d_rate)) / S12;
-    return { xlmCFactor: Number(x.config.c_factor) / ONE, usdcLFactor: Number(u.config.l_factor) / ONE, usdcFree: BigInt(Math.floor(supplied - borrowed)) };
+    return { collCFactor: Number(x.config.c_factor) / ONE, usdcLFactor: Number(u.config.l_factor) / ONE, usdcFree: BigInt(Math.floor(supplied - borrowed)) };
   };
-  const [a, b, xbtcRate, rescues, since, aInfo] = await Promise.all([
+  const [a, b, xbtcRate, rescues, since, aInfo, bInfo, xbtcRatio] = await Promise.all([
     pool(NL.POOL_A).catch(() => undefined),
     pool(NL.POOL_B).catch(() => undefined),
     read<number>(NL.XBTC, "get_interest_rate").then(Number).catch(() => undefined),
     rescueHistory(server, NL.ENGINE).catch(() => undefined),
     firstDeposit(server, NL.VAULT).catch(() => undefined),
-    poolA().catch(() => undefined),
+    poolInfo(NL.POOL_A, NL.XLM).catch(() => undefined),
+    poolInfo(NL.POOL_B, NL.CETES).catch(() => undefined),
+    read<number>(NL.XBTC, "minimum_collateralization_ratio").then(Number).catch(() => undefined),
   ]);
-  return { rates: { A: a, B: b } as Record<string, Rates | undefined>, xbtcRate, rescues, since, poolA: aInfo };
+  return { rates: { A: a, B: b } as Record<string, Rates | undefined>, xbtcRate, rescues, since, poolA: aInfo, pools: { A: aInfo, B: bInfo }, xbtcRatio };
 }
 
 /** What a group of rescuers earned (USDC loans only: pool C is repaid in xBTC). */
@@ -388,23 +390,50 @@ function renderOverview(s: State) {
   risk.hidden = atRisk === 0;
   risk.textContent = String(atRisk);
 
-  const rows = (["A", "B", "C"] as const).map((k) => {
-    const p = POOLS[k];
-    const demo = s.loans.find((l) => l.pool === k && l.label === "Demo loan");
-    return `<tr>
-      <td><div class="asset">${pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt} ${demo ? status(demo, s.trigger) : ""}<small>${p.name}${rateLine(k, s)}</small></div></div></td>
-      <td>${kindTag(p.kind)}<small>${p.what}</small></td>
-      <td class="cost"><span class="s-danger">${p.liq.replace("~", "−")}</span> → <span class="s-safe">≤ 5 %</span><small>${p.liqNote} → ${k === "C" ? "xBTC holders rescue" : "pledges, then the Vault"}</small></td>
-      <td>${gauge(demo?.h?.hf)}</td>
-      </tr>`;
-  });
+  // One column per borrower question; the demo loans' health lives on the Rescue market page.
+  const fees = s.yields.rescues ?? [];
+  const avgFee = fees.length ? fees.reduce((a, r) => a + r.fee, 0n) / BigInt(fees.length) : undefined;
+  const neverliq = avgFee !== undefined
+    ? `<b class="s-safe big">${pct(avgFee)}</b><small>average of ${fees.length} rescues · max ${pct(s.maxFee, 0)}</small>`
+    : `<b class="s-safe big">≤ ${pct(s.maxFee, 0)}</b><small>capped fee</small>`;
+  const maxBlend = (k: "A" | "B") => {
+    const p = s.yields.pools?.[k];
+    return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b><small>of the collateral value</small>` : "—";
+  };
+  const free = (k: "A" | "B") => {
+    const p = s.yields.pools?.[k];
+    return p ? `<b>${fmt(p.usdcFree, 0)}</b><small>USDC left to borrow</small>` : "—";
+  };
+  const rate = (k: "A" | "B") => {
+    const r = s.yields.rates[k];
+    return r ? `<b>${apr(r.borrowApr)}</b><small>per year · lenders earn ${apr(r.supplyApr)}</small>` : "—";
+  };
+  const row = (o: { pool: string; id: string; coll: string; debt: string; kind: Kind; who: string; rate: string; max: string; free: string; liq: string; liqNote: string; status: string }) => `<tr>
+      <td><div class="asset">${pair(o.coll, o.debt)}<div><b>${o.pool}</b> ${o.status}<small><a href="${explorer(o.id)}" target="_blank" rel="noopener">contract ↗</a></small></div></div></td>
+      <td><b>${o.coll} → ${o.debt}</b> ${kindTag(o.kind)}<small>${o.who}</small></td>
+      <td class="liq"><b class="s-danger big">−${o.liq}</b><small>${o.liqNote}</small></td>
+      <td class="nl">${neverliq}</td>
+      <td>${o.rate}</td><td>${o.max}</td><td>${o.free}</td>
+    </tr>`;
+  const st = (k: "A" | "B" | "C") => { const d = s.loans.find((l) => l.pool === k && l.label === "Demo loan"); return d ? status(d, s.trigger) : ""; };
+  const rows = [
+    row({ pool: "Blend · pool A", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", who: "You hold XLM and need dollars without selling.", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("A") }),
+    row({ pool: "Blend · pool B", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", who: "You hold Mexican Treasury bills (Etherfuse CETES) and need dollars without selling.", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("B") }),
+    row({ pool: "EquitX · xBTC", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto", who: "You hold XLM and want Bitcoin exposure (synthetic xBTC).",
+      rate: s.yields.xbtcRate === undefined ? "—" : `<b>${(s.yields.xbtcRate / 100).toFixed(2)} %</b><small>per year</small>`,
+      max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b><small>of the collateral value</small>` : "—",
+      free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", liqNote: "EquitX keeps the collateral above the debt", status: st("C") }),
+  ];
   rows.push(`<tr class="soon">
-      <td><div class="asset">${pair("NVDA", "USDC")}<div>NVDA → USDC <span class="pill s-soon">coming soon</span><small>Stock pool · next</small></div></div></td>
-      <td>${kindTag("stock")}<small>NVIDIA shares</small></td>
-      <td class="cost"><span class="s-danger">−22 %</span> → <span class="s-safe">≤ 5 %</span><small>Blend liquidation bonus → same engine</small></td>
-      <td>${nvdaCell(s)}</td>
-      </tr>`);
-  $("markets").innerHTML = `<table><tr><th>Market</th><th>Collateral</th><th>Liquidation → rescue cost</th><th>Health · price</th></tr>${rows.join("")}</table>`;
+      <td><div class="asset">${pair("NVDA", "USDC")}<div><b>Stock pool</b> <span class="pill s-soon">coming soon</span><small>${nvdaCell(s)}</small></div></div></td>
+      <td><b>NVDA → USDC</b> ${kindTag("stock")}<small>You hold NVIDIA shares and need dollars without selling.</small></td>
+      <td class="liq"><b class="s-danger big">−22 %</b><small>Blend liquidation bonus</small></td>
+      <td class="nl">${neverliq}</td>
+      <td colspan="3" class="muted">Same Blend v2 pool design, priced by the NeverLiq price robot</td>
+    </tr>`);
+  $("markets").innerHTML = `<table>
+    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">If liquidated<br><span>on Blend / EquitX</span></th><th class="nl">If rescued<br><span>with NeverLiq</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th></tr>
+    ${rows.join("")}</table>`;
 
   // The three kinds of collateral at a glance.
   $("kinds").innerHTML = `
@@ -432,7 +461,7 @@ function poolPanel(s: State) {
         <div class="stat"><small>Borrow rate (USDC)</small><b>${apr(r?.borrowApr)}</b><small>variable, APR</small></div>
         <div class="stat"><small>Deposit rate (USDC)</small><b>${apr(r?.supplyApr)}</b><small>paid to USDC lenders</small></div>
         <div class="stat"><small>Pool usage</small><b>${r ? (r.util * 100).toFixed(1) + " %" : "—"}</b><small>${p ? fmt(p.usdcFree, 0) + " USDC free to borrow" : ""}</small></div>
-        <div class="stat"><small>XLM counts for</small><b>${p ? Math.round(p.xlmCFactor * 100) + " %" : "—"}</b><small>of its value as collateral</small></div>
+        <div class="stat"><small>XLM counts for</small><b>${p ? Math.round(p.collCFactor * 100) + " %" : "—"}</b><small>of its value as collateral</small></div>
       </div>
       <p class="note">Your XLM stays in your Shield's Blend position, it earns no interest. The borrow rate moves with pool usage (Blend's rate curve). NeverLiq adds no fee on the loan itself: a fee is paid only if your loan is rescued.</p>
     </div>`;

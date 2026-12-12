@@ -224,3 +224,12 @@ td.cost small { font-weight: 400; white-space: normal; }
 .poolinfo .stat small + b + small { color: var(--muted); font-size: 12px; }
 .poolinfo .note { margin: 0; }
 .poolinfo .asset small { display: block; margin-top: 2px; }
+
+/* Overview markets: liquidation elsewhere vs rescue with NeverLiq, side by side */
+#markets td small, #markets td b { display: block; }
+#markets td b.big { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#markets th span { font-weight: 400; text-transform: none; letter-spacing: 0; }
+#markets th.liq, #markets td.liq { background: color-mix(in srgb, var(--danger) 8%, transparent); }
+#markets th.nl, #markets td.nl { background: color-mix(in srgb, var(--safe) 10%, transparent); }
+#markets .asset b { display: inline; }
+#markets td .kind { margin-top: 4px; display: inline-block; }
