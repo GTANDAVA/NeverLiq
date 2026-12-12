@@ -90,3 +90,6 @@ export function realizedApr(sharePrice: number, days: number): number | undefine
   if (!(days >= 1) || !(sharePrice > 0)) return undefined;
   return (sharePrice - 1) * (365 / days);
 }
+
+/** Yearly rate with interest compounded every day: what lending apps show as APY. */
+export const toApy = (apr: number | undefined) => (apr === undefined ? undefined : (1 + apr / 365) ** 365 - 1);

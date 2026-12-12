@@ -7,7 +7,7 @@ import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
   deployShield, fundWallet, dripCetes, ensureFeePayer, server,
 } from "./chain";
-import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, type Rates, type Rescue } from "./yields";
+import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
 // ---------------------------------------------------------------- setup
 
@@ -216,13 +216,6 @@ function earned(rescues: Rescue[] | undefined, who: string) {
 
 const apr = (x: number | undefined, d = 2) => (x === undefined ? "—" : `${(x * 100).toFixed(d)} %`);
 
-/** Borrow and deposit rates of a pool, as one small line. */
-function rateLine(k: "A" | "B" | "C", s: State) {
-  if (k === "C") return s.yields.xbtcRate === undefined ? "" : `<br>Interest ${(s.yields.xbtcRate / 100).toFixed(2)} %`;
-  const r = s.yields.rates[k];
-  return r ? `<br>Borrow ${apr(r.borrowApr)} · Deposit ${apr(r.supplyApr)}` : "";
-}
-
 /** Everything the pages show, read once per refresh. */
 async function loadState() {
   const list: Omit<Loan, "auction">[] = [];
@@ -407,34 +400,34 @@ function renderOverview(s: State) {
   };
   const rate = (k: "A" | "B") => {
     const r = s.yields.rates[k];
-    return r ? `<b>${apr(r.borrowApr)}</b><small>per year · lenders earn ${apr(r.supplyApr)}</small>` : "—";
+    return r ? `<b>${apr(toApy(r.borrowApr))}</b>` : "—";
   };
-  const row = (o: { pool: string; id: string; coll: string; debt: string; kind: Kind; who: string; rate: string; max: string; free: string; liq: string; cta: string }) => `<tr>
+  const row = (o: { pool: string; id: string; coll: string; debt: string; kind: Kind; rate: string; max: string; free: string; liq: string; cta: string }) => `<tr>
       <td><div class="asset">${pair(o.coll, o.debt)}<div><b>${o.pool}</b><small><a href="${explorer(o.id)}" target="_blank" rel="noopener">contract ↗</a></small></div></div></td>
-      <td><b>${o.coll} → ${o.debt}</b> ${kindTag(o.kind)}<small>${o.who}</small></td>
+      <td><b>${o.coll} → ${o.debt}</b> ${kindTag(o.kind)}</td>
       <td class="liq"><b class="s-danger big">−${o.liq}</b></td>
       <td class="nl">${neverliq}</td>
       <td>${o.rate}</td><td>${o.max}</td><td>${o.free}</td>
       <td class="go">${o.cta}</td>
     </tr>`;
   const rows = [
-    row({ pool: "Blend", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", who: "You hold XLM and need dollars without selling.", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
-    row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", who: "You hold Mexican Treasury bills (Etherfuse CETES) and need dollars without selling.", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
-    row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto", who: "You hold XLM and want Bitcoin exposure (synthetic xBTC).",
-      rate: s.yields.xbtcRate === undefined ? "—" : `<b>${(s.yields.xbtcRate / 100).toFixed(2)} %</b><small>per year</small>`,
+    row({ pool: "Blend", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
+    row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
+    row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto",
+      rate: s.yields.xbtcRate === undefined ? "—" : `<b>${apr(toApy(s.yields.xbtcRate / 10_000))}</b>`,
       max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b><small>of the collateral value</small>` : "—",
       free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
   ];
   rows.push(`<tr class="soon">
       <td><div class="asset">${pair("NVDA", "USDC")}<div><b>NVIDIA</b> <span class="pill s-soon">coming soon</span><small>${nvdaCell(s)}</small></div></div></td>
-      <td><b>NVDA → USDC</b> ${kindTag("stock")}<small>You hold NVIDIA shares and need dollars without selling.</small></td>
+      <td><b>NVDA → USDC</b> ${kindTag("stock")}</td>
       <td class="liq"><b class="s-danger big">−22 %</b></td>
       <td class="nl">${neverliq}</td>
       <td colspan="3" class="muted">Same Blend v2 pool design, priced by the NeverLiq price robot</td>
       <td class="go"><button class="btn sm" disabled>Soon</button></td>
     </tr>`);
   $("markets").innerHTML = `<table>
-    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq · target</span></th><th>Borrow rate</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
+    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq · target</span></th><th>APY Borrow</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
     ${rows.join("")}</table>`;
 
   // The three kinds of collateral at a glance.
@@ -485,8 +478,8 @@ function poolPanel(s: State, p: LoanPool = loanPool()) {
     p === "C"
       ? `<div class="stat"><small>Interest (xBTC)</small><b>${s.yields.xbtcRate === undefined ? "—" : (s.yields.xbtcRate / 100).toFixed(2) + " %"}</b><small>per year, set by EquitX</small></div>
          <div class="stat"><small>Available</small><b>on demand</b><small>xBTC is minted against your XLM</small></div>`
-      : `<div class="stat"><small>Borrow rate (USDC)</small><b>${apr(r?.borrowApr)}</b><small>variable, APR</small></div>
-         <div class="stat"><small>Deposit rate (USDC)</small><b>${apr(r?.supplyApr)}</b><small>paid to USDC lenders</small></div>
+      : `<div class="stat"><small>APY Borrow (USDC)</small><b>${apr(toApy(r?.borrowApr))}</b><small>variable</small></div>
+         <div class="stat"><small>APY Deposit (USDC)</small><b>${apr(toApy(r?.supplyApr))}</b><small>paid to USDC lenders</small></div>
          <div class="stat"><small>Pool usage</small><b>${r ? (r.util * 100).toFixed(1) + " %" : "—"}</b><small>${info ? fmt(info.usdcFree, 0) + " USDC free to borrow" : ""}</small></div>`;
   return `<div class="poolinfo">
       <div class="asset">${pair(c.coll, c.debt)}<div><b>${c.title}</b> <span class="tag">${p === "C" ? "EquitX" : "Blend v2"} · testnet</span><small>Contract ${link(c.pool)} · prices ${link(p === "C" ? NL.ORACLE_C : NL.ORACLE_ID, "Reflector adapter")}</small></div></div>
