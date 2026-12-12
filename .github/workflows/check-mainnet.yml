@@ -1,0 +1,36 @@
+# Once a day: are our testnet pools still set like the real mainnet pools? Read only, no secret.
+# The run fails when a setting differs, so GitHub emails the owner. See web/check-mainnet.mjs.
+name: Check mainnet settings
+
+on:
+  schedule:
+    - cron: "23 6 * * *"   # 06:23 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/check-mainnet.mjs", ".github/workflows/check-mainnet.yml"]
+
+concurrency:
+  group: check-mainnet
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Two retries, so a short network failure does not send an email.
+      - run: npm run -s check:mainnet || (sleep 60 && npm run -s check:mainnet) || (sleep 120 && npm run -s check:mainnet)
