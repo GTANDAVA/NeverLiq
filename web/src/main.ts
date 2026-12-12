@@ -5,7 +5,7 @@ import { PasskeyKit } from "passkey-kit";
 import { IndexedDBStorage } from "passkey-kit/storage";
 import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
-  deployShield, fundWallet, ensureFeePayer, server,
+  deployShield, fundWallet, dripCetes, ensureFeePayer, server,
 } from "./chain";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, type Rates, type Rescue } from "./yields";
 
@@ -21,7 +21,8 @@ const kit = new PasskeyKit({
 
 const $ = (id: string) => document.getElementById(id)!;
 const KEY_ID = "neverliq:key-id";
-const shieldKey = (w: string) => `neverliq:shield:${w}`;
+/** Where this browser remembers a wallet's Shield on a pool (pool A keeps its first key). */
+const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => (p === "A" ? `neverliq:shield:${w}` : `neverliq:shield:${w}:${p}`);
 const explorer = (id: string) =>
   `https://stellar.expert/explorer/testnet/${id.startsWith("G") ? "account" : "contract"}/${id}`;
 const short = (id: string) => `${id.slice(0, 5)}…${id.slice(-4)}`;
@@ -66,7 +67,7 @@ async function act(label: string, fn: () => Promise<unknown>) {
 const PAGES = ["overview", "loan", "market", "vault", "pledges", "demo"] as const;
 
 function route() {
-  let page = location.hash.slice(1) || "overview";
+  let page = location.hash.slice(1).split("/")[0] || "overview";
   if (!PAGES.includes(page as any) || (page === "demo" && !isLocal)) page = "overview";
   document.querySelectorAll<HTMLElement>("[data-page]").forEach((s) => (s.hidden = s.dataset.page !== page));
   document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
@@ -77,6 +78,7 @@ function route() {
   document.querySelector("aside")!.classList.remove("open");
   $("menu-btn").setAttribute("aria-expanded", "false");
   window.scrollTo({ top: 0 });
+  if (page === "loan" && last) renderLoan(last).catch(console.error);
 }
 
 const SUN = `<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
@@ -226,8 +228,10 @@ async function loadState() {
   const list: Omit<Loan, "auction">[] = [];
   // Every Shield created in this browser, even before the passkey reconnects.
   for (const k of Object.keys(localStorage).filter((k) => k.startsWith("neverliq:shield:"))) {
-    const mine = wallet !== undefined && k === shieldKey(wallet);
-    list.push({ id: localStorage.getItem(k)!, pool: "A", mine, label: mine ? "Your loan" : "Loan from this browser" });
+    const [, , owner, p = "A"] = k.split(":");
+    const pool = (p === "B" || p === "C" ? p : "A") as "A" | "B" | "C";
+    const mine = wallet !== undefined && owner === wallet;
+    list.push({ id: localStorage.getItem(k)!, pool, mine, label: mine ? "Your loan" : "Loan from this browser" });
   }
   list.push(
     { id: NL.SHIELD_A, pool: "A", label: "Demo loan" },
@@ -418,12 +422,12 @@ function renderOverview(s: State) {
     </tr>`;
   const st = (k: "A" | "B" | "C") => { const d = s.loans.find((l) => l.pool === k && l.label === "Demo loan"); return d ? status(d, s.trigger) : ""; };
   const rows = [
-    row({ pool: "Blend · pool A", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", who: "You hold XLM and need dollars without selling.", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("A"), cta: `<a class="btn primary sm" href="#loan">Borrow</a>` }),
-    row({ pool: "Blend · pool B", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", who: "You hold Mexican Treasury bills (Etherfuse CETES) and need dollars without selling.", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("B"), cta: `<a class="btn sm" href="#market" title="On testnet the app does not hand out CETES yet: see the demo loan on this pool and its rescue">Demo loan</a>` }),
+    row({ pool: "Blend · pool A", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", who: "You hold XLM and need dollars without selling.", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("A"), cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
+    row({ pool: "Blend · pool B", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", who: "You hold Mexican Treasury bills (Etherfuse CETES) and need dollars without selling.", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: "22 %", liqNote: "Blend bonus, paid from your collateral", status: st("B"), cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
     row({ pool: "EquitX · xBTC", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto", who: "You hold XLM and want Bitcoin exposure (synthetic xBTC).",
       rate: s.yields.xbtcRate === undefined ? "—" : `<b>${(s.yields.xbtcRate / 100).toFixed(2)} %</b><small>per year</small>`,
       max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b><small>of the collateral value</small>` : "—",
-      free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", liqNote: "EquitX keeps the collateral above the debt", status: st("C"), cta: `<a class="btn sm" href="#market" title="On testnet the app does not open EquitX loans yet: see the demo loan on this pool and its rescue">Demo loan</a>` }),
+      free: `<b>on demand</b><small>xBTC is minted against XLM</small>`, liq: "10 %", liqNote: "EquitX keeps the collateral above the debt", status: st("C"), cta: `<a class="btn primary sm" href="#loan/C">Borrow</a>` }),
   ];
   rows.push(`<tr class="soon">
       <td><div class="asset">${pair("NVDA", "USDC")}<div><b>Stock pool</b> <span class="pill s-soon">coming soon</span><small>${nvdaCell(s)}</small></div></div></td>
@@ -453,42 +457,94 @@ function nvdaCell(s: State) {
   return `<span class="hfv num">$${fmt(s.nvda.price, 2)}</span><small><span class="robot">price robot</span> · ${ago(s.nvda.age)}</small>`;
 }
 
-/** The Blend pool behind "My loan": where it is and what it costs, read from the pool. */
-function poolPanel(s: State) {
-  const r = s.yields.rates.A;
-  const p = s.yields.poolA;
+// ---------------------------------------------------------------- my loan
+
+type LoanPool = "A" | "B" | "C";
+/** The three pools a user can borrow on from the app. */
+const LOAN: Record<LoanPool, { title: string; coll: string; collId: string; debt: string; debtId: string; equitx: boolean; pool: string; fund: string; fundAmount: number }> = {
+  A: { title: "Blend pool A", coll: "XLM", collId: NL.XLM, debt: "USDC", debtId: NL.USDC, equitx: false, pool: NL.POOL_A, fund: "Get 5,000 test XLM", fundAmount: 4000 },
+  B: { title: "Blend pool B", coll: "CETES", collId: NL.CETES, debt: "USDC", debtId: NL.USDC, equitx: false, pool: NL.POOL_B, fund: "Get 20,000 test CETES", fundAmount: 20000 },
+  C: { title: "EquitX xBTC", coll: "XLM", collId: NL.XLM, debt: "xBTC", debtId: NL.XBTC, equitx: true, pool: NL.XBTC, fund: "Get 5,000 test XLM", fundAmount: 4000 },
+};
+/** Pool chosen on "My loan", from the address: #loan/B. */
+const loanPool = (): LoanPool => {
+  const p = location.hash.split("/")[1]?.toUpperCase();
+  return p === "B" || p === "C" ? p : "A";
+};
+
+/** Collateral factor of a pool (share of the collateral value that counts), read on-chain. */
+function collFactor(p: LoanPool, s: State): number {
+  if (p === "C") return s.yields.xbtcRatio ? 10_000 / s.yields.xbtcRatio : 1 / 1.1;
+  return s.yields.pools?.[p]?.collCFactor ?? 0.75;
+}
+const debtFactor = (p: LoanPool, s: State) => (p === "C" ? 1 : s.yields.pools?.[p]?.usdcLFactor ?? 0.75);
+
+/** The pool behind "My loan": where it is and what it costs, read from the pool. */
+function poolPanel(s: State, p: LoanPool = loanPool()) {
+  const c = LOAN[p];
+  const max = Math.round(collFactor(p, s) * debtFactor(p, s) * 100);
+  const r = p === "C" ? undefined : s.yields.rates[p];
+  const info = s.yields.pools?.[p as "A" | "B"];
+  const stats =
+    p === "C"
+      ? `<div class="stat"><small>Interest (xBTC)</small><b>${s.yields.xbtcRate === undefined ? "—" : (s.yields.xbtcRate / 100).toFixed(2) + " %"}</b><small>per year, set by EquitX</small></div>
+         <div class="stat"><small>Available</small><b>on demand</b><small>xBTC is minted against your XLM</small></div>`
+      : `<div class="stat"><small>Borrow rate (USDC)</small><b>${apr(r?.borrowApr)}</b><small>variable, APR</small></div>
+         <div class="stat"><small>Deposit rate (USDC)</small><b>${apr(r?.supplyApr)}</b><small>paid to USDC lenders</small></div>
+         <div class="stat"><small>Pool usage</small><b>${r ? (r.util * 100).toFixed(1) + " %" : "—"}</b><small>${info ? fmt(info.usdcFree, 0) + " USDC free to borrow" : ""}</small></div>`;
   return `<div class="poolinfo">
-      <div class="asset">${pair("XLM", "USDC")}<div><b>Blend pool A</b> <span class="tag">Blend v2 · testnet</span><small>Pool contract ${link(NL.POOL_A)} · prices ${link(NL.ORACLE_ID, "Reflector adapter")}</small></div></div>
+      <div class="asset">${pair(c.coll, c.debt)}<div><b>${c.title}</b> <span class="tag">${p === "C" ? "EquitX" : "Blend v2"} · testnet</span><small>Contract ${link(c.pool)} · prices ${link(p === "C" ? NL.ORACLE_C : NL.ORACLE_ID, "Reflector adapter")}</small></div></div>
       <div class="grid">
-        <div class="stat"><small>Borrow rate (USDC)</small><b>${apr(r?.borrowApr)}</b><small>variable, APR</small></div>
-        <div class="stat"><small>Deposit rate (USDC)</small><b>${apr(r?.supplyApr)}</b><small>paid to USDC lenders</small></div>
-        <div class="stat"><small>Pool usage</small><b>${r ? (r.util * 100).toFixed(1) + " %" : "—"}</b><small>${p ? fmt(p.usdcFree, 0) + " USDC free to borrow" : ""}</small></div>
-        <div class="stat"><small>XLM counts for</small><b>${p ? Math.round(p.collCFactor * 100) + " %" : "—"}</b><small>of its value as collateral</small></div>
+        ${stats}
+        <div class="stat"><small>Max I can borrow</small><b>${max} %</b><small>of the ${c.coll} value</small></div>
       </div>
-      <p class="note">Your XLM stays in your Shield's Blend position, it earns no interest. The borrow rate moves with pool usage (Blend's rate curve). NeverLiq adds no fee on the loan itself: a fee is paid only if your loan is rescued.</p>
+      <p class="note">Your ${c.coll} stays in your Shield's ${p === "C" ? "EquitX" : "Blend"} position and earns no interest.
+        NeverLiq adds no fee on the loan itself: a fee is paid only if your loan is rescued.</p>
     </div>`;
 }
 
 /** The 4 steps to a protected loan, each done, current or still ahead. */
-function loanSteps(done: number) {
+function loanSteps(done: number, p: LoanPool) {
+  const c = LOAN[p];
   const steps = [
     ["Wallet", "Create passkey wallet, top right: Face ID, fingerprint or PIN."],
-    ["Test funds", "Get 5,000 test XLM, free, to use as collateral."],
-    ["Shield", "Create my Shield: your own position on Blend, watched by NeverLiq."],
-    ["Deposit & borrow", "Deposit XLM, then borrow USDC (or Borrow to health 1.40)."],
+    ["Test funds", `${c.fund}, free, to use as collateral.`],
+    ["Shield", `Create my Shield: your own position on ${c.title}, watched by NeverLiq.`],
+    [p === "C" ? "Open the loan" : "Deposit & borrow", p === "C" ? "Deposit XLM and mint xBTC in one step (health 1.40)." : `Deposit ${c.coll}, then borrow USDC (or Borrow to health 1.40).`],
   ];
   $("loansteps").innerHTML = steps
     .map(([t, d], i) => `<li class="${i < done ? "done" : i === done ? "now" : ""}"><span class="n">${i < done ? "✓" : i + 1}</span><b>${t}</b><span>${d}</span></li>`)
     .join("");
 }
 
-// ---------------------------------------------------------------- my loan
+/** Pool tabs and title of "My loan". */
+function loanHead(p: LoanPool) {
+  const c = LOAN[p];
+  $("loansub").textContent = `${c.title} · ${c.coll} collateral → ${c.debt} · protected by NeverLiq from the first ${c.debt} borrowed`;
+  $("loanpick").innerHTML = (["A", "B", "C"] as const)
+    .map((k) => `<a class="pick${k === p ? " on" : ""}" href="#loan/${k}">${pair(LOAN[k].coll, LOAN[k].debt)}<span>${LOAN[k].coll} → ${LOAN[k].debt}<small>${LOAN[k].title}</small></span></a>`)
+    .join("");
+}
+
+/** USD prices (7 decimals) of XLM and BTC as EquitX sees them. */
+async function equitxPrices() {
+  const q = (sym: string) => read(NL.ORACLE_C, "lastprice", { asset: { tag: "Other", values: [sym] } }).then((r: any) => Number(r.price) / ONE);
+  const [xlm, btc] = await Promise.all([q("XLM"), q("BTC")]);
+  return { xlm, btc };
+}
+
+/** Draws of "My loan" can overlap (10 s refresh, pool change): only the latest one may write. */
+let loanDraw = 0;
 
 async function renderLoan(s: State) {
+  const draw = ++loanDraw;
+  const p = loanPool();
+  const c = LOAN[p];
+  loanHead(p);
   const wEl = $("wallet");
   const el = $("loan");
   if (!wallet) {
-    loanSteps(0);
+    loanSteps(0, p);
     wEl.innerHTML = `
       <div class="empty">
         <b>No seed phrase, no extension</b>
@@ -497,36 +553,47 @@ async function renderLoan(s: State) {
         <button class="btn primary" id="create2">Create passkey wallet</button>
       </div>`;
     $("create2").onclick = () => $("create").click();
-    el.innerHTML = poolPanel(s);
+    el.innerHTML = poolPanel(s, p);
     el.hidden = false;
     return;
   }
   el.hidden = false;
-  const [xlm, usdc] = await Promise.all([balance(NL.XLM, wallet), balance(NL.USDC, wallet)]);
+  const [xlm, usdc, cetes, xbtc] = await Promise.all([
+    balance(NL.XLM, wallet),
+    balance(NL.USDC, wallet),
+    balance(NL.CETES, wallet),
+    balance(NL.XBTC, wallet),
+  ]);
+  if (draw !== loanDraw) return;
+  const collBal = p === "B" ? cetes : xlm;
   wEl.innerHTML = `
     <h3>Passkey wallet <span class="tag">smart wallet</span></h3>
     <div class="grid">
       <div class="stat"><small>Address</small><b>${link(wallet)}</b></div>
       <div class="stat"><small>XLM</small><b>${fmt(xlm)}</b></div>
-      <div class="stat"><small>USDC</small><b>${fmt(usdc)}</b></div>
-      <div class="stat"><small>Test funds</small><b><button class="btn" id="fund">Get 5,000 test XLM</button></b></div>
+      ${p === "B" ? `<div class="stat"><small>CETES</small><b>${fmt(cetes)}</b></div>` : ""}
+      <div class="stat"><small>${p === "C" ? "xBTC" : "USDC"}</small><b>${p === "C" ? fmt(xbtc, 6) : fmt(usdc)}</b></div>
+      <div class="stat"><small>Test funds</small><b><button class="btn" id="fund">${c.fund}</button></b></div>
     </div>`;
-  $("fund").onclick = () => act("Sending 5,000 test XLM", () => fundWallet(wallet!, 5000));
+  $("fund").onclick = () =>
+    p === "B"
+      ? act("Sending 20,000 test CETES", () => dripCetes(wallet!))
+      : act("Sending 5,000 test XLM", () => fundWallet(wallet!, 5000));
 
-  const shield = localStorage.getItem(shieldKey(wallet));
+  const shield = localStorage.getItem(shieldKey(wallet, p));
   if (!shield) {
-    loanSteps(xlm > 0n ? 2 : 1);
+    loanSteps(collBal > 0n ? 2 : 1, p);
     el.innerHTML = `
       <h3>Shield <span class="tag">not created yet</span></h3>
-      <p class="muted">A <b>Shield</b> is your own small contract that holds your Blend position.
+      <p class="muted">A <b>Shield</b> is your own small contract that holds your ${p === "C" ? "EquitX" : "Blend"} position.
         You alone can deposit, borrow, repay and withdraw. The NeverLiq engine can do one thing only:
         let a rescuer repay part of your debt when you are at risk, within a capped fee.</p>
-      ${poolPanel(s)}
-      <div><button class="btn primary" id="mkshield">Create my Shield</button></div>`;
+      ${poolPanel(s, p)}
+      <div><button class="btn primary" id="mkshield">Create my Shield on ${c.title}</button></div>`;
     $("mkshield").onclick = () =>
       act("Creating your Shield", async () => {
-        const id = await deployShield(wallet!);
-        localStorage.setItem(shieldKey(wallet!), id);
+        const id = await deployShield(wallet!, p);
+        localStorage.setItem(shieldKey(wallet!, p), id);
       });
     return;
   }
@@ -537,39 +604,83 @@ async function renderLoan(s: State) {
   const focused = document.activeElement?.id;
   const l = s.loans.find((x) => x.id === shield);
   const h = l?.h;
-  const coll = h ? Number(h.collateral) / 0.75 : 0;
-  const debt = h ? Number(h.liability) * 0.75 : 0;
-  loanSteps(debt > 0 ? 4 : 3);
+  const cf = collFactor(p, s);
+  const lf = debtFactor(p, s);
+  const coll = h ? Number(h.collateral) / cf : 0;
+  const debtUsd = h ? Number(h.liability) * lf : 0;
+  // EquitX: the debt in xBTC comes from the CDP itself.
+  const cdp = p === "C" ? await read(shield, "cdp").catch(() => undefined) : undefined;
+  if (draw !== loanDraw) return;
+  const opened = p !== "C" || (cdp && Number(cdp.asset_lent) > 0);
+  loanSteps(debtUsd > 0 ? 4 : 3, p);
+  const debtText = p === "C" ? `${cdp ? fmt(cdp.asset_lent, 6) : "0"} xBTC` : `${fmt(debtUsd)} USDC`;
+  const liq = p === "C" ? "~10 %" : "~22 %";
+  const actions = opened
+    ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn" id="bdep">Deposit</button></label>
+       <label class="field"><input id="bor" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to borrow" /><span>${c.debt}</span><button class="btn" id="bbor">Borrow</button></label>
+       <label class="field"><input id="rep" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to repay" /><span>${c.debt}</span><button class="btn" id="brep">Repay</button></label>
+       <button class="btn primary" id="b140">Borrow to health 1.40</button>`
+    : `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="XLM to deposit" /><span>XLM</span></label>
+       <button class="btn primary" id="bopen">Deposit and mint xBTC to health 1.40</button>`;
   el.innerHTML = `
-    ${poolPanel(s)}
+    ${poolPanel(s, p)}
     <h3>Shield ${link(shield)} ${l ? status(l, s.trigger) : ""}</h3>
     ${gauge(h?.hf, true)}
     <div class="grid">
       <div class="stat"><small>Collateral value</small><b>$${fmt(coll)}</b></div>
-      <div class="stat"><small>Debt</small><b>${fmt(debt)} USDC</b></div>
-      <div class="stat"><small>If liquidated</small><b class="s-danger">~22 % bonus</b></div>
+      <div class="stat"><small>Debt</small><b>${debtText}</b></div>
+      <div class="stat"><small>If liquidated</small><b class="s-danger">${liq} ${p === "C" ? "lost" : "bonus"}</b></div>
       <div class="stat"><small>If rescued</small><b class="s-safe">≤ 5 % fee</b></div>
     </div>
-    <div class="actions">
-      <label class="field"><input id="dep" type="number" value="4000" min="1" aria-label="XLM to deposit" /><span>XLM</span><button class="btn" id="bdep">Deposit</button></label>
-      <label class="field"><input id="bor" type="number" placeholder="0" min="1" aria-label="USDC to borrow" /><span>USDC</span><button class="btn" id="bbor">Borrow</button></label>
-      <label class="field"><input id="rep" type="number" placeholder="0" min="1" aria-label="USDC to repay" /><span>USDC</span><button class="btn" id="brep">Repay</button></label>
-      <button class="btn primary" id="b140">Borrow to health 1.40</button>
-    </div>`;
-  for (const [id, v] of Object.entries(typed)) if (v !== undefined) ($(id) as HTMLInputElement).value = v;
-  if (focused && typed[focused] !== undefined) $(focused).focus();
+    <div class="actions">${actions}</div>`;
+  for (const [id, v] of Object.entries(typed)) {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    if (v !== undefined && input) input.value = v;
+  }
+  if (focused && typed[focused] !== undefined) document.getElementById(focused)?.focus();
   const amount = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value) * ONE));
+
+  if (p === "C") {
+    // xBTC to mint so that health = 1.40: collateral value x cf / 1.40 - current debt value, in BTC.
+    const xbtcFor140 = async (extraXlm: bigint) => {
+      const px = await equitxPrices();
+      const cur = await health(shield).catch(() => undefined);
+      const collUsd = (cur ? Number(cur.collateral) / ONE : 0) + (Number(extraXlm) / ONE) * px.xlm * cf;
+      const debtNow = cur ? Number(cur.liability) / ONE : 0;
+      return BigInt(Math.floor(((collUsd / 1.4 - debtNow) / px.btc) * ONE * 0.999));
+    };
+    if (!opened) {
+      $("bopen").onclick = () =>
+        act("Opening your xBTC loan", async () => {
+          const xlmIn = amount("dep");
+          const debt = await xbtcFor140(xlmIn);
+          if (debt <= 0n) throw new Error("deposit more XLM");
+          await walletCall(shield, "open", { collateral: xlmIn, debt });
+        });
+      return;
+    }
+    $("bdep").onclick = () => act("Depositing XLM", () => walletCall(shield, "add_collateral", { amount: amount("dep") }));
+    $("bbor").onclick = () => act("Minting xBTC", () => walletCall(shield, "borrow", { amount: amount("bor") }));
+    $("brep").onclick = () => act("Repaying xBTC", () => walletCall(shield, "repay", { amount: amount("rep") }));
+    $("b140").onclick = () =>
+      act("Borrowing to health 1.40", async () => {
+        const more = await xbtcFor140(0n);
+        if (more <= 0n) throw new Error("already at or under health 1.40");
+        await walletCall(shield, "borrow", { amount: more });
+      });
+    return;
+  }
   $("bdep").onclick = () =>
-    act("Depositing XLM", () => walletCall(shield, "deposit_collateral", { amount: amount("dep") }));
+    act(`Depositing ${c.coll}`, () => walletCall(shield, "deposit_collateral", { amount: amount("dep") }));
   $("bbor").onclick = () => act("Borrowing USDC", () => walletCall(shield, "borrow", { amount: amount("bor") }));
   $("brep").onclick = () => act("Repaying", () => walletCall(shield, "repay", { amount: amount("rep") }));
   $("b140").onclick = () =>
     act("Borrowing to health 1.40", async () => {
       const cur = await health(shield);
-      if (!cur || cur.collateral === 0n) throw new Error("deposit XLM first");
-      // health = collateral / liability  ->  extra liability for 1.40, then x0.75 (l_factor) = USDC
+      if (!cur || cur.collateral === 0n) throw new Error(`deposit ${c.coll} first`);
+      // health = collateral / liability  ->  extra liability for 1.40, then x l_factor = USDC
       const extraLiab = Number(cur.collateral) / 1.4 - Number(cur.liability);
-      const usdc = BigInt(Math.floor(extraLiab * 0.75 * 0.999));
+      const usdc = BigInt(Math.floor(extraLiab * lf * 0.999));
       if (usdc <= 0n) throw new Error("already at or under health 1.40");
       await walletCall(shield, "borrow", { amount: usdc });
     });
@@ -776,10 +887,14 @@ function setupDemo() {
 
 // ---------------------------------------------------------------- loop
 
+/** The last state read, to redraw "My loan" at once when the pool changes. */
+let last: State | undefined;
+
 async function refresh() {
   renderWalletBar();
   try {
     const [s] = await Promise.all([loadState(), renderPrices()]);
+    last = s;
     renderOverview(s);
     renderMarket(s);
     renderVault(s);

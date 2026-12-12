@@ -15,7 +15,8 @@ stellar contract build
 - `contracts/vault`: Rescue Vault: pooled USDC that always bids, earns the rescue fees.
 - `contracts/pledge`: Rescue Pledges: a backer's USDC locked in a [Trustless Work](https://www.trustlesswork.com) escrow, released only to rescue a loan.
 - `contracts/price-adapter`: SEP-40 adapter over Reflector (see Prices below).
-- `contracts/price-feed`: hand-set SEP-40 price feed (offline demo, `ORACLE=demo`).
+- `contracts/price-feed`: hand-set SEP-40 price feed (offline demo, `ORACLE=demo`; also the NVDA feed of the price robot).
+- `contracts/tap`: testnet tap of test CETES (20,000 per address, once; no admin), so anyone can open a loan on pool B from the web app (`bash scripts/deploy-tap.sh`).
 - `vendor/blend`, `vendor/equitx`: the real Blend v2 and EquitX contracts, used in tests and on testnet.
 - `docs/ARCHITECTURE.md`: design and roadmap.
 
@@ -43,13 +44,14 @@ Addresses of the live deployment: `deployments/testnet.env`.
 ```
 cd web && npm install && npx vite --port 5179     # http://localhost:5179
 node e2e/flow.mjs                                 # automated end-to-end run, virtual passkey
+node e2e/pools.mjs                                # opens a real loan on pool B (CETES) and pool C (EquitX xBTC)
 ```
 
 One page at a time from a side menu (a menu button on phones), night or day mode (sun / moon in the top bar), live Reflector prices in the top bar.
 
 0. **Overview**: what a rescue is, live figures (loans protected, at risk, USDC ready, fee cap), the 4 steps, liquidation vs rescue cost, and the health of each market with its live Blend borrow and deposit rates (read from the pool: utilization, rate curve, rate modifier, backstop share).
 1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
-2. **Shield**: the app deploys the user's own Shield on Blend pool A. Deposit, borrow and repay are signed with the passkey.
+2. **Shield**: the user picks a pool (Blend A: XLM → USDC, Blend B: CETES → USDC, EquitX: XLM → xBTC) and the app deploys their own Shield on it, with test funds (XLM, or CETES from the tap). Deposit, borrow and repay are signed with the passkey; on EquitX one step deposits XLM and mints xBTC to health 1.40. A 4-step tracker shows what is done, and a pool panel shows its contract, rates, usage and how much can be borrowed.
 3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 4. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized after a full day) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
 5. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.

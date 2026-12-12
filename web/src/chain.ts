@@ -148,7 +148,8 @@ async function send(tx: any) {
 // ---------------------------------------------------------------- helpers
 
 /** Deploy a new Shield owned by `owner` (the passkey wallet) on pool A. */
-export async function deployShield(owner: string) {
+/** Deploy the user's own Shield on pool A or B (Blend) or C (EquitX xBTC). */
+export async function deployShield(owner: string, pool: "A" | "B" | "C" = "A") {
   const kp = await ensureFeePayer();
   const salt = hash(Buffer.from(`neverliq-shield:${owner}:${Date.now()}`));
   const func = xdr.HostFunction.hostFunctionTypeCreateContractV2(
@@ -156,18 +157,21 @@ export async function deployShield(owner: string) {
       contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
         new xdr.ContractIdPreimageFromAddress({ address: Address.fromString(kp.publicKey()).toScAddress(), salt }),
       ),
-      executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(NL.H_SHIELD, "hex")),
-      constructorArgs: [
-        nativeToScVal(Address.fromString(owner)),
-        nativeToScVal(Address.fromString(NL.ENGINE)),
-        nativeToScVal(Address.fromString(NL.POOL_A)),
-        nativeToScVal(Address.fromString(NL.XLM)),
-        nativeToScVal(Address.fromString(NL.USDC)),
-      ],
+      executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(pool === "C" ? NL.H_CDP_SHIELD : NL.H_SHIELD, "hex")),
+      constructorArgs: (pool === "C"
+        ? [owner, NL.ENGINE, NL.XBTC, NL.XLM] // cdp-shield: owner, engine, xAsset, XLM
+        : [owner, NL.ENGINE, pool === "B" ? NL.POOL_B : NL.POOL_A, pool === "B" ? NL.CETES : NL.XLM, NL.USDC]
+      ).map((a) => nativeToScVal(Address.fromString(a))),
     }),
   );
   const res = await submitOp(func, []);
   return String(res.value);
+}
+
+/** 20,000 test CETES from the tap contract, once per wallet (testnet only). */
+export async function dripCetes(wallet: string) {
+  const tx = await build(NL.CETES_TAP, "drip", { to: wallet });
+  return submitAssembled(tx);
 }
 
 /** Send test XLM from the fee payer to the passkey wallet (testnet only). */
