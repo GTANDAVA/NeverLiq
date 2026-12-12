@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:mainnet": "node check-mainnet.mjs"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^16.4.1",

@@ -41,7 +41,9 @@ Addresses of the live deployment: `deployments/testnet.env`.
 
 The pools run on testnet with **the settings read on mainnet** on 12 December 2026 (`scripts/mainnet-like-pools.sh`):
 A = Blend "Fixed v2.1", B = the Etherfuse pool (its mainnet original is currently frozen), C = EquitX xBTC
-(110 % minimum ratio, 1 % interest a year). The app computes the penalty, the maximum loan and the borrow rate live from
+(110 % minimum ratio, 1 % interest a year). One known difference: pool B lends up to 90 % of its USDC (95 % on the original).
+`cd web && npm run check:mainnet` compares every setting with mainnet again; `-- --fix` corrects the CETES price factor.
+The app computes the penalty, the maximum loan and the borrow rate live from
 these contracts. What is simulated: tokens are test tokens, and the demo lender supplies 200,000 USDC
 to each Blend pool and borrows 158,000 back, so the pool sits near its 80 % target usage.
 

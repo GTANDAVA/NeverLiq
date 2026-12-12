@@ -432,6 +432,10 @@ function renderOverview(s: State) {
     <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq · target</span></th><th>APY Borrow</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
     ${rows.join("")}</table>`;
 
+  // Side panel: lowest and highest penalty of the open pools.
+  const costs = (["A", "B", "C"] as const).map((p) => parseInt(penalty(p, s))).filter((n) => !Number.isNaN(n));
+  if (costs.length) $("liqrange").textContent = `${Math.min(...costs)} to ${Math.max(...costs)} %`;
+
   // The three kinds of collateral at a glance.
   $("kinds").innerHTML = `
     <div class="kcard"><div class="logos">${coin("XLM")}${coin("BTC")}</div>${kindTag("crypto")}
@@ -768,7 +772,7 @@ function renderMarket(s: State) {
     <p class="note">Anyone can open an auction for a loan under health ${s.trigger.toFixed(2)}. The fee starts at 0 % and rises
       every ledger (~5 s) until a rescuer accepts: pledges from their own minimum, the Vault from ${pct(s.vaultMin, 0)}.
       It is capped at ${pct(s.maxFee, 0)} and at half of what a liquidation would cost
-      (Blend: liquidation bonus; EquitX: all collateral above the debt, about 10 %).</p>`;
+      (Blend: liquidation bonus; EquitX: all collateral above the debt, ${penalty("C", s)}).</p>`;
   document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(
     (b) =>
       (b.onclick = () =>
