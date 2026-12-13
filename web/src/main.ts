@@ -7,6 +7,8 @@ import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
   deployShield, fundWallet, dripCetes, ensureFeePayer, server,
 } from "./chain";
+import { setStoryRates, setupDiscover } from "./discover";
+import { proofs } from "./proofs";
 import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
@@ -66,11 +68,11 @@ async function act(label: string, fn: () => Promise<unknown>) {
 
 // ---------------------------------------------------------------- pages and theme
 
-const PAGES = ["overview", "loan", "market", "vault", "pledges", "demo"] as const;
+const PAGES = ["discover", "overview", "loan", "market", "vault", "pledges", "demo"] as const;
 
 function route() {
-  let page = location.hash.slice(1).split("/")[0] || "overview";
-  if (!PAGES.includes(page as any) || (page === "demo" && !isLocal)) page = "overview";
+  let page = location.hash.slice(1).split("/")[0] || "discover";
+  if (!PAGES.includes(page as any) || (page === "demo" && !isLocal)) page = "discover";
   document.querySelectorAll<HTMLElement>("[data-page]").forEach((s) => (s.hidden = s.dataset.page !== page));
   document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => {
     a.classList.toggle("on", a.dataset.nav === page);
@@ -106,6 +108,7 @@ function setupShell() {
     $("menu-btn").setAttribute("aria-expanded", String(open));
   };
   if (isLocal) document.querySelectorAll<HTMLElement>(".demo-only").forEach((e) => (e.hidden = false));
+  setupDiscover();
   window.addEventListener("hashchange", route);
   route();
 }
@@ -457,6 +460,27 @@ function renderOverview(s: State) {
       <b>Mexican Treasury bills (CETES)</b><span>Etherfuse bonds on Stellar, priced with Reflector's MXN rate</span><span class="pill s-safe">live on testnet</span></div>
     <div class="kcard soon"><div class="logos">${coin("NVDA")}</div>${kindTag("stock")}
       <b>NVIDIA (NVDA)</b><span>Price brought on-chain by the NeverLiq price robot${s.nvda ? `: <b class="num">$${fmt(s.nvda.price, 2)}</b>` : ""}</span><span class="pill s-soon">coming soon</span></div>`;
+}
+
+/** "Discover": live rates in the story, and the latest real rescues. */
+function renderDiscover(s: State) {
+  const x = s.yields.pools?.A;
+  setStoryRates({
+    penalty: x ? (1 - x.collCFactor * x.usdcLFactor) / 2 : undefined,
+    rescuer: Number(s.vaultMin) / ONE,
+    protocol: Number(s.protocolFee) / ONE,
+    cap: Number(s.maxFee) / ONE,
+  });
+  const known = new Map(s.loans.map((l) => [l.id, l.pool]));
+  const who = (r: string) => (r === NL.VAULT ? "Rescue Vault" : r === NL.PLEDGE_DESK ? "Pledge" : "Outside rescuer");
+  const list = proofs(s.yields.rescues, (id) => known.get(id), who).slice(0, 4);
+  $("proofs").innerHTML = `<table><tr><th>Loan</th><th>Rescued by</th><th>Debt repaid</th><th>Cost, all included</th><th></th></tr>${list
+    .map((p) => {
+      const l = POOLS[p.pool];
+      return `<tr><td><div class="asset">${pair(l.coll, l.debt)}${l.coll} → ${l.debt}</div></td><td>${p.by}</td><td>${fmt(p.debtRepaid, p.pool === "C" ? 5 : 2)} ${l.debt}</td>
+        <td><b>${pct(p.fee + s.protocolFee)}</b></td><td class="act"><a href="https://stellar.expert/explorer/testnet/tx/${p.tx}" target="_blank" rel="noopener">transaction ↗</a></td></tr>`;
+    })
+    .join("")}</table>`;
 }
 
 /** The robot's NVDA price and its age, in place of a health gauge. */
@@ -918,6 +942,7 @@ async function refresh() {
   try {
     const [s] = await Promise.all([loadState(), renderPrices()]);
     last = s;
+    renderDiscover(s);
     renderOverview(s);
     renderMarket(s);
     renderVault(s);

@@ -16,7 +16,7 @@
     <div class="app">
       <aside aria-label="Menu">
         <div class="side-head">
-          <a class="logo" href="#overview" aria-label="NeverLiq home">
+          <a class="logo" href="#discover" aria-label="NeverLiq home">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 2.5 4 5.5v6c0 5 3.4 9 8 10.5 4.6-1.5 8-5.5 8-10.5v-6z" fill="var(--yellow)" />
               <path d="m8.3 12.2 2.6 2.6 4.9-5.3" fill="none" stroke="var(--on-yellow)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
@@ -29,6 +29,7 @@
         </div>
         <div class="menu-links" id="menu-links">
           <nav aria-label="Main">
+            <a class="nav" href="#discover" data-nav="discover"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5zM18 3v4M16 5h4" /></svg>Discover</a>
             <a class="nav" href="#overview" data-nav="overview"><svg class="i" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" /></svg>Overview</a>
             <a class="nav" href="#loan" data-nav="loan"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z" /></svg>My loan</a>
           </nav>
@@ -58,35 +59,147 @@
             <div id="walletbar" class="walletbar"></div>
           </div>
 
-          <!-- ============================================================ overview -->
-          <section data-page="overview" class="page">
-            <div class="hero">
-              <span class="label-mono">Liquidation protection · Stellar testnet</span>
-              <h1 class="display">Your loan gets <em>rescued</em>,<br />not liquidated.</h1>
-              <p class="lead">When a loan's health drops under 1.10, rescuers bid in a reverse auction to repay part of the debt.
-                The borrower pays a few percent, never the bonus a liquidation would take.</p>
-              <div class="row kinds-line">
-                <span class="kind k-crypto">Crypto</span><span class="kind k-bond">Tokenized bonds</span><span class="kind k-stock">Stocks · coming soon</span>
-              </div>
-              <div class="row">
-                <a class="btn primary" href="#loan/A">Open a protected loan</a>
-                <a class="btn" href="#market">See the rescue market</a>
+          <!-- ============================================================ discover -->
+          <section data-page="discover" class="page story">
+            <div class="night sky">
+              <svg class="stars" viewBox="0 0 800 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <g fill="#fff"><circle cx="60" cy="50" r="1.4"/><circle cx="150" cy="120" r="1"/><circle cx="230" cy="36" r="1.2"/><circle cx="330" cy="84" r=".9"/><circle cx="430" cy="30" r="1.5"/><circle cx="520" cy="110" r="1"/><circle cx="590" cy="48" r="1.1"/><circle cx="770" cy="130" r="1.3"/><circle cx="740" cy="30" r=".9"/></g>
+              </svg>
+              <svg class="moon" viewBox="0 0 60 60" aria-hidden="true"><path d="M36 4a27 27 0 1 0 20 38A22 22 0 0 1 36 4z" fill="#fdda24"/></svg>
+              <!-- Istanbul: rooftops, the Galata tower and the Bosphorus bridge -->
+              <svg class="city" viewBox="0 0 800 120" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+                <path d="M0 120V92h40V78h34v14h30V70h44v20h36V80h30v14h46V74l18-12 18 12v20h40V84h44v12h24V52h-4v-6h6V34l17-30 17 30v12h6v6h-4v44h26V86h40v34z" fill="#0b0b12"/>
+                <path d="M478 104h322v5H478zM556 44h6v76h-6zM718 44h6v76h-6z" fill="#0b0b12"/>
+                <path d="M478 100Q530 88 559 46 640 150 721 46 750 88 800 98M590 84v20M615 96v8M665 96v8M690 84v20M535 76v28M745 76v28" fill="none" stroke="#0b0b12" stroke-width="2"/>
+                <path d="M470 113h330v7H470z" fill="#0b0b12"/>
+              </svg>
+              <div class="sky-in">
+                <span class="label-mono">One night in the life of a loan</span>
+                <h1 class="display">Your loan survives <em>the night.</em></h1>
+                <p class="lead">Meet Elif, in Istanbul. Scroll through the night.</p>
+                <div class="row">
+                  <a class="btn primary" href="#loan/A">Open a protected loan</a>
+                  <a class="btn" href="#overview">See the live figures</a>
+                </div>
               </div>
             </div>
-            <div>
-              <h2>One shield for every kind of collateral</h2>
-              <div class="kinds" id="kinds"></div>
+
+            <article class="scene">
+              <div class="clock"><b>22:40</b><span>Evening</span></div>
+              <div class="body">
+                <h2>Elif needs cash, and keeps the XLM.</h2>
+                <p class="lead">Lock the XLM, borrow dollars, sell nothing.</p>
+                <div class="swap">
+                  <div><img class="coin" src="/logos/xlm.svg" alt="" /><b>$1,965</b><small>of XLM locked</small></div>
+                  <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M14 6l6 6-6 6" /></svg>
+                  <div><img class="coin" src="/logos/usdc.svg" alt="" /><b>$1,000</b><small>borrowed in USDC</small></div>
+                  <div class="hp"><b class="s-safe">1.40</b><small>health. Under 1.00, the platform can liquidate</small></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="scene" id="fall">
+              <div class="clock"><b>03:12</b><span>Elif is asleep</span></div>
+              <div class="body">
+                <h2>XLM falls 24 %. Nobody is watching.</h2>
+                <div class="night chart">
+                  <svg id="fall-line" viewBox="0 0 600 170" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M0 30 C60 22 90 44 140 34 S220 28 260 40 300 70 330 66 370 104 410 100 450 138 500 132 560 146 600 142" />
+                  </svg>
+                  <div class="chart-in"><span>XLM <b id="fall-drop">0 %</b></span><span>Health <b id="fall-health">1.40</b></span></div>
+                </div>
+                <div class="gauge"><div class="gbar"><i id="fall-mark"></i></div>
+                  <div class="glbl"><span style="left:8.33%">1.00 liquidation</span><span style="left:25%" class="below">1.10 rescue</span><span style="left:50%">1.25 target</span></div></div>
+                <button class="btn sm" id="fall-again">Play the fall again</button>
+              </div>
+            </article>
+
+            <article class="scene">
+              <div class="clock"><b>03:14</b><span>The turning point</span></div>
+              <div class="body">
+                <h2>Two ways this night can end.</h2>
+                <div class="ends">
+                  <button class="end" data-end="alone" aria-pressed="false">Without protection</button>
+                  <button class="end" data-end="rescued" aria-pressed="false">With NeverLiq</button>
+                </div>
+                <p class="endcard muted" id="end-none">Pick an ending.</p>
+                <div class="endcard bad" id="end-alone" hidden><b class="s-danger" data-story="penaltyUsd"></b>
+                  <span>The price keeps falling, health goes under 1.00, and liquidators sell Elif's XLM with a <span data-story="penalty"></span> penalty.</span></div>
+                <div class="endcard good" id="end-rescued" hidden><b class="s-safe" data-story="rescueUsd"></b>
+                  <span>At health 1.10, a rescuer repays part of the debt. Cost, all included: about <span data-story="rescue"></span>.</span></div>
+                <p class="subline">Both on the same $350 of debt repaid.</p>
+              </div>
+            </article>
+
+            <article class="scene">
+              <div class="clock"><b>03:14</b><span>The auction</span></div>
+              <div class="body">
+                <h2>Rescuers compete. The reward starts at zero.</h2>
+                <p class="lead">It rises until someone accepts. The first one wins, so Elif pays the lowest price. Try it.</p>
+                <div class="panel bid">
+                  <div class="bid-top"><b id="bid-fee">0.00 %</b>
+                    <button class="btn primary" id="bid-start">Start the auction</button><button class="btn good" id="bid-take" hidden>Rescue Elif's loan</button></div>
+                  <div class="bid-track"><i id="bid-bar"></i><span id="bid-vault">Vault steps in</span></div>
+                  <p class="muted" id="bid-out" aria-live="polite">You are the rescuer. When do you accept?</p>
+                </div>
+                <p class="subline">Simulation, 20 times faster than on-chain.</p>
+              </div>
+            </article>
+
+            <article class="scene">
+              <div class="clock day"><b>07:30</b><span>Morning</span></div>
+              <div class="body">
+                <h2>Elif wakes up. The loan is still open.</h2>
+                <div class="dawn">
+                  <div><small>Health</small><b>1.25</b></div>
+                  <div><small>Debt left</small><b>$650</b></div>
+                  <div><small>Cost of the rescue</small><b data-story="rescueUsd"></b></div>
+                  <div><small>Done by Elif</small><b>Nothing</b></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="scene">
+              <div class="clock"><b>Proof</b><span>On Stellar testnet</span></div>
+              <div class="body">
+                <h2>Elif is fictional. These rescues are not.</h2>
+                <div class="tbl" id="proofs"><p class="empty muted">Reading the rescues…</p></div>
+                <p class="subline after">Real transactions with test tokens. We trigger the price drops ourselves for the demo.</p>
+                <div class="split">
+                  <div><b data-story="rescuer"></b><small>about, to the rescuer</small></div>
+                  <div><b data-story="protocol"></b><small>to NeverLiq, only if it works</small></div>
+                  <div><b data-story="cap"></b><small>maximum in all (current setting)</small></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="scene">
+              <div class="clock"><b>Scope</b><span>What it protects</span></div>
+              <div class="body"><h2>One shield for every kind of collateral.</h2><div class="kinds" id="kinds"></div></div>
+            </article>
+
+            <article class="scene">
+              <div class="clock"><b>3</b><span>Questions</span></div>
+              <div class="body faq">
+                <details><summary>What if nobody rescues my loan?</summary><p>Then the lending platform's normal rules apply and it can be liquidated. The Rescue Vault is there to make that rare: it steps in on USDC loans from a <span data-story="rescuer"></span> reward, as long as it has enough USDC.</p></details>
+                <details><summary>Who controls my money?</summary><p>You do. Your position sits in your own contract, your Shield. NeverLiq's engine can only do one thing with it: a rescue, when your health is under 1.10.</p></details>
+                <details><summary>What does it cost if nothing happens?</summary><p>Nothing to NeverLiq. No subscription, no opening fee. You only pay the lending platform's usual interest.</p></details>
+              </div>
+            </article>
+
+            <div class="night finale">
+              <h2 class="display">Sleep well.</h2>
+              <div class="row"><a class="btn primary" href="#loan/A">Open a protected loan</a><a class="btn" href="#market">See the rescue market</a></div>
+            </div>
+          </section>
+
+          <!-- ============================================================ overview -->
+          <section data-page="overview" class="page" hidden>
+            <div class="head">
+              <div><h1>Overview</h1><p class="muted">Loans protected from liquidation, live on Stellar testnet</p></div>
+              <div class="row"><a class="btn primary" href="#loan/A">Open a protected loan</a></div>
             </div>
             <div class="kpis" id="kpis"></div>
-            <div>
-              <h2>How a rescue works</h2>
-              <ol class="steps">
-                <li><span class="n">1</span><b>Price drops</b><span>Reflector reports XLM −24 %. Health falls from 1.40 to 1.06.</span></li>
-                <li><span class="n">2</span><b>Auction opens</b><span>Anyone opens it under 1.10. The fee starts at 0 % and rises every ~5 s.</span></li>
-                <li><span class="n">3</span><b>A rescuer accepts</b><span>A pledge, the Vault or anyone repays part of the debt and takes collateral × (1 + fee).</span></li>
-                <li><span class="n">4</span><b>Health back to 1.25</b><span>The loan stays open. Checked on-chain, or the rescue is cancelled.</span></li>
-              </ol>
-            </div>
             <div>
               <h2>Protected markets</h2>
               <p class="subline">Live from our testnet pools · settings copied from Blend and EquitX mainnet</p>

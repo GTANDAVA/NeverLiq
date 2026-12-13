@@ -31,9 +31,9 @@ export function blendRates(config: ReserveConfig, data: ReserveData, bstopRate: 
   return { borrowApr, supplyApr: borrowApr * util * (1 - bstopRate / S7), util };
 }
 
-export type Rescue = { shield: string; rescuer: string; fee: bigint; debtRepaid: bigint; at: Date };
+export type Rescue = { shield: string; rescuer: string; fee: bigint; debtRepaid: bigint; at: Date; tx: string };
 
-type Raw = { topic: xdr.ScVal[]; value: xdr.ScVal; at: Date };
+type Raw = { topic: xdr.ScVal[]; value: xdr.ScVal; at: Date; tx: string };
 const cache = new Map<string, { cursor?: string; events: Raw[] }>();
 const cursorLedger = (c: string) => Number(BigInt(c.split("-")[0]) >> 32n);
 
@@ -55,7 +55,7 @@ async function contractEvents(server: rpc.Server, id: string, name: string): Pro
       filters: [{ type: "contract", contractIds: [id], topics: [[topic, "**"]] }],
       limit: 200,
     } as any);
-    for (const e of r.events) seen.events.push({ topic: e.topic, value: e.value, at: new Date(e.ledgerClosedAt) });
+    for (const e of r.events) seen.events.push({ topic: e.topic, value: e.value, at: new Date(e.ledgerClosedAt), tx: e.txHash });
     const done = r.cursor === cursor || cursorLedger(r.cursor) >= info.sequence - 1;
     cursor = r.cursor;
     if (done) break;
@@ -74,6 +74,7 @@ export async function rescueHistory(server: rpc.Server, engine: string): Promise
       fee: BigInt(v.fee),
       debtRepaid: BigInt(v.debt_repaid),
       at: e.at,
+      tx: e.tx,
     };
   });
 }
