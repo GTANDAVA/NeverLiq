@@ -7,6 +7,7 @@ import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
   deployShield, fundWallet, dripCetes, ensureFeePayer, server,
 } from "./chain";
+import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
 // ---------------------------------------------------------------- setup
@@ -396,16 +397,21 @@ function renderOverview(s: State) {
     const p = s.yields.pools?.[k];
     return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b>` : "—";
   };
+  // The same figure on the real Blend pool, in small under ours (nothing if mainnet does not answer).
+  const real = (v?: string) => (v === undefined ? "" : `<small class="real">mainnet ${v}</small>`);
+  const compact = (n: number) => `$${new Intl.NumberFormat("en-US", { notation: "compact", maximumSignificantDigits: 3 }).format(n).toLowerCase()}`;
   const free = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
-    return p ? `<b>$${fmt(p.usdcFree, 0)}</b>` : "—";
+    const m = realPools[k];
+    return (p ? `<b>$${fmt(p.usdcFree, 0)}</b>` : "—") + real(m && (m.open ? compact(m.free) : "frozen"));
   };
   const rate = (k: "A" | "B") => {
     const r = s.yields.rates[k];
-    return r ? `<b>${apr(toApy(r.borrowApr))}</b>` : "—";
+    const m = realPools[k]?.apy;
+    return (r ? `<b>${apr(toApy(r.borrowApr))}</b>` : "—") + real(m === undefined ? undefined : apr(m));
   };
-  const row = (o: { pool: string; id: string; coll: string; debt: string; kind: Kind; rate: string; max: string; free: string; liq: string; cta: string }) => `<tr>
-      <td><div class="asset">${pair(o.coll, o.debt)}<div><b>${o.pool}</b><small><a href="${explorer(o.id)}" target="_blank" rel="noopener">contract ↗</a></small></div></div></td>
+  const row = (o: { pool: string; id: string; page?: string; coll: string; debt: string; kind: Kind; rate: string; max: string; free: string; liq: string; cta: string }) => `<tr>
+      <td><div class="asset">${pair(o.coll, o.debt)}<div><b>${o.pool}</b><small><a href="${explorer(o.id)}" target="_blank" rel="noopener">testnet ↗</a>${o.page ? ` · <a href="${o.page}" target="_blank" rel="noopener">mainnet ↗</a>` : ""}</small></div></div></td>
       <td><b>${o.coll} → ${o.debt}</b> ${kindTag(o.kind)}</td>
       <td class="liq"><b class="s-danger big">${o.liq === "—" ? "—" : "−" + o.liq}</b></td>
       <td class="nl">${neverliq}</td>
@@ -413,8 +419,8 @@ function renderOverview(s: State) {
       <td class="go">${o.cta}</td>
     </tr>`;
   const rows = [
-    row({ pool: "Blend", id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: penalty("A", s), cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
-    row({ pool: "Blend", id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: penalty("B", s), cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
+    row({ pool: "Blend", page: blendPage("A"), id: NL.POOL_A, coll: "XLM", debt: "USDC", kind: "crypto", rate: rate("A"), max: maxBlend("A"), free: free("A"), liq: penalty("A", s), cta: `<a class="btn primary sm" href="#loan/A">Borrow</a>` }),
+    row({ pool: "Blend", page: blendPage("B"), id: NL.POOL_B, coll: "CETES", debt: "USDC", kind: "bond", rate: rate("B"), max: maxBlend("B"), free: free("B"), liq: penalty("B", s), cta: `<a class="btn primary sm" href="#loan/B">Borrow</a>` }),
     row({ pool: "EquitX", id: NL.XBTC, coll: "XLM", debt: "xBTC", kind: "crypto",
       rate: s.yields.xbtcRate === undefined ? "—" : `<b>${apr(toApy(s.yields.xbtcRate / 10_000))}</b>`,
       max: s.yields.xbtcRatio ? `<b>${Math.floor(1_000_000 / s.yields.xbtcRatio)} %</b>` : "—",
@@ -896,6 +902,7 @@ let last: State | undefined;
 
 async function refresh() {
   renderWalletBar();
+  void refreshRealPools(); // shown at the next refresh, the page never waits for mainnet
   try {
     const [s] = await Promise.all([loadState(), renderPrices()]);
     last = s;
