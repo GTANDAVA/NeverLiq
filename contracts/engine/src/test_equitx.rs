@@ -16,6 +16,7 @@ struct World<'a> {
     e: EquitxWorld<'a>,
     engine: EngineClient<'a>,
     shield: CdpShieldClient<'a>,
+    treasury: Address,
 }
 
 fn settings() -> Settings {
@@ -32,7 +33,8 @@ fn settings() -> Settings {
 /// Ratio 153.8 %, health 1.3986 (EquitX minimum ratio 110 % = health 1.0).
 fn setup<'a>() -> World<'a> {
     let e = equitx_world();
-    let engine = EngineClient::new(&e.env, &e.env.register(Engine, (e.admin.clone(), settings())));
+    let treasury = e.env.register(treasury::Treasury, (e.admin.clone(),));
+    let engine = EngineClient::new(&e.env, &e.env.register(Engine, (e.admin.clone(), settings(), treasury.clone())));
     let owner = Address::generate(&e.env);
     e.mint_xlm(&owner, 40_000 * ONE);
     let id = e.env.register(
@@ -41,7 +43,7 @@ fn setup<'a>() -> World<'a> {
     );
     let shield = CdpShieldClient::new(&e.env, &id);
     shield.open(&(40_000 * ONE), &(65 * ONE / 1000));
-    World { e, engine, shield }
+    World { e, engine, shield, treasury }
 }
 
 /// A rescuer with xBTC: an EquitX user with a large CDP of their own.
@@ -80,7 +82,7 @@ fn rescue_saves_the_cdp_before_equitx_can_freeze_it() {
     w.e.env.ledger().with_mut(|l| l.sequence_number += 20); // fee 1 %
     let q = w.engine.quote(&w.shield.address);
     assert_eq!(q.fee, 0_0100000);
-    assert_eq!(q.fee_cap, 0_0500000); // min(5 %, half of 10 %)
+    assert_eq!(q.fee_cap + q.protocol_fee, 0_0500000); // min(5 %, half of 10 %)
 
     let r = rescuer_with_xbtc(&w);
     let done = w.engine.accept(&w.shield.address, &r, &0_0100000);
@@ -94,6 +96,12 @@ fn rescue_saves_the_cdp_before_equitx_can_freeze_it() {
     let paid_usd = done.debt_repaid * 100_000; // $100,000 per xBTC
     let got_usd = xlm_got * 19 / 100; // $0.19 per XLM after the shock
     assert!(close_to(got_usd, paid_usd * 101 / 100, ONE), "{} vs {}", got_usd, paid_usd);
+
+    // NeverLiq's treasury received 0.25 % of the debt, in XLM.
+    let xlm = TokenClient::new(&w.e.env, &w.e.xlm);
+    assert_eq!(xlm.balance(&w.treasury), done.protocol_out);
+    assert!(close_to(done.protocol_out * 19 / 100, paid_usd * 25 / 10_000, ONE / 100));
+    assert_eq!(xlm.balance(&w.engine.address), 0);
 }
 
 #[test]

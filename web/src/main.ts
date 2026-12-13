@@ -118,6 +118,8 @@ type Pledge = { escrow: string; backer: string; minFee: bigint; capacity: bigint
 type Loan = {
   id: string; label: string; pool: "A" | "B" | "C"; mine?: boolean;
   h?: Health; auction: boolean; q?: Quote;
+  /** This Shield still points at an earlier engine: the current one cannot rescue it. */
+  oldEngine?: boolean;
 };
 
 /** Real logos (web/public/logos, sources in its README). */
@@ -167,13 +169,14 @@ async function openPledges(): Promise<Pledge[]> {
 }
 
 async function loadLoan(l: Omit<Loan, "auction">): Promise<Loan> {
-  const [h, auction] = await Promise.all([
+  const [h, auction, cfg] = await Promise.all([
     health(l.id),
     read(NL.ENGINE, "auction", { shield: l.id }).catch(() => undefined),
+    read(l.id, "config").catch(() => undefined),
   ]);
   const open = auction !== undefined && auction !== null;
   const q = open ? await read<Quote>(NL.ENGINE, "quote", { shield: l.id }).catch(() => undefined) : undefined;
-  return { ...l, h, auction: open, q };
+  return { ...l, h, auction: open, q, oldEngine: cfg !== undefined && cfg.engine !== NL.ENGINE };
 }
 
 /** NVDA price pushed on-chain by the price robot (feed for the upcoming stock pools). */
@@ -234,7 +237,7 @@ async function loadState() {
     { id: NL.SHIELD_B, pool: "B", label: "Demo loan" },
     { id: NL.SHIELD_C, pool: "C", label: "Demo loan" },
   );
-  const [loans, settings, limits, pledges, vault, nvda, yields] = await Promise.all([
+  const [loans, settings, limits, pledges, vault, nvda, yields, protocolFee, treasury] = await Promise.all([
     Promise.all(list.map(loadLoan)),
     read(NL.ENGINE, "settings").catch(() => undefined),
     read(NL.VAULT, "limits").catch(() => undefined),
@@ -248,8 +251,12 @@ async function loadState() {
     ]),
     nvdaPrice(),
     loadYields(),
+    read(NL.ENGINE, "protocol_fee").then(BigInt).catch(() => 25_000n),
+    Promise.all([balance(NL.XLM, NL.TREASURY), balance(NL.CETES, NL.TREASURY)]),
   ]);
   return {
+    protocolFee, // NeverLiq's own fee, on top of the rescuer's (7 decimals)
+    treasury: { xlm: treasury[0], cetes: treasury[1] },
     loans,
     pledges,
     nvda,
@@ -391,8 +398,8 @@ function renderOverview(s: State) {
   risk.textContent = String(atRisk);
 
   // One column per borrower question; the demo loans' health lives on the Rescue market page.
-  // Target, not a promise: the fee at which the Vault steps in (read on-chain). The hard cap is s.maxFee.
-  const neverliq = `<b class="s-safe big">~${pct(s.vaultMin, 0)}</b>`;
+  // Target, not a promise: the fee at which the Vault steps in + NeverLiq's fee (both read on-chain). The hard cap is s.maxFee.
+  const neverliq = `<b class="s-safe big">~${pct(s.vaultMin + s.protocolFee)}</b>`;
   const maxBlend = (k: "A" | "B") => {
     const p = s.yields.pools?.[k];
     return p ? `<b>${Math.round(p.collCFactor * p.usdcLFactor * 100)} %</b>` : "—";
@@ -435,7 +442,7 @@ function renderOverview(s: State) {
       <td class="go"><button class="btn sm" disabled>Soon</button></td>
     </tr>`);
   $("markets").innerHTML = `<table>
-    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>NeverLiq · target</span></th><th>APY Borrow</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
+    <tr><th>Pool</th><th>I deposit → I borrow</th><th class="liq">Liquidation penalty<br><span>Blend / EquitX</span></th><th class="nl">Rescue fee<br><span>All included · target</span></th><th>APY Borrow</th><th>Max I can borrow</th><th>Available</th><th class="go"></th></tr>
     ${rows.join("")}</table>`;
 
   // Side panel: lowest and highest penalty of the open pools.
@@ -635,11 +642,12 @@ async function renderLoan(s: State) {
     ${poolPanel(s, p)}
     <h3>Shield ${link(shield)} ${l ? status(l, s.trigger) : ""}</h3>
     ${gauge(h?.hf, true)}
+    ${l?.oldEngine ? `<div class="row"><span class="muted">This Shield uses an earlier rescue engine.</span><button class="btn primary" id="upengine">Update protection</button></div>` : ""}
     <div class="grid">
       <div class="stat"><small>Collateral value</small><b>$${fmt(coll)}</b></div>
       <div class="stat"><small>Debt</small><b>${debtText}</b></div>
       <div class="stat"><small>If liquidated</small><b class="s-danger">−${liq}</b></div>
-      <div class="stat"><small>If rescued</small><b class="s-safe">≤ 5 % fee</b></div>
+      <div class="stat"><small>If rescued</small><b class="s-safe">≤ ${pct(s.maxFee, 0)}, all included</b></div>
     </div>
     <div class="actions">${actions}</div>`;
   for (const [id, v] of Object.entries(typed)) {
@@ -647,6 +655,8 @@ async function renderLoan(s: State) {
     if (v !== undefined && input) input.value = v;
   }
   if (focused && typed[focused] !== undefined) document.getElementById(focused)?.focus();
+  const up = document.getElementById("upengine");
+  if (up) up.onclick = () => act("Updating your protection", () => walletCall(shield, "set_engine", { engine: NL.ENGINE }));
   const amount = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value) * ONE));
 
   if (p === "C") {
@@ -726,6 +736,7 @@ async function walletCall(contractId: string, fn: string, args: Record<string, u
 
 function rescueAction(l: Loan, s: State): string {
   const q = l.q;
+  if (l.oldEngine) return l.mine ? `<a class="btn sm" href="#loan/${l.pool}">Update protection</a>` : "";
   if (!l.auction) {
     return l.h && Number(l.h.hf) / ONE < s.trigger ? `<button class="btn primary" data-open="${l.id}">Open rescue auction</button>` : "";
   }
@@ -777,8 +788,9 @@ function renderMarket(s: State) {
         <td>${nvdaCell(s)}</td><td><span class="muted">—</span></td><td></td></tr></table></div>
     <p class="note">Anyone can open an auction for a loan under health ${s.trigger.toFixed(2)}. The fee starts at 0 % and rises
       every ledger (~5 s) until a rescuer accepts: pledges from their own minimum, the Vault from ${pct(s.vaultMin, 0)}.
-      It is capped at ${pct(s.maxFee, 0)} and at half of what a liquidation would cost
-      (Blend: liquidation bonus; EquitX: all collateral above the debt, ${penalty("C", s)}).</p>`;
+      NeverLiq adds ${pct(s.protocolFee)}, only when a loan is rescued. The total is capped at ${pct(s.maxFee, 0)} and at half of what
+      a liquidation would cost (Blend: liquidation bonus; EquitX: all collateral above the debt, ${penalty("C", s)}).</p>
+    <p class="subline earned">NeverLiq earned so far: <b>${fmt(s.treasury.xlm, 2)} XLM</b> + <b>${fmt(s.treasury.cetes, 2)} CETES</b> · treasury ${link(NL.TREASURY)}</p>`;
   document.querySelectorAll<HTMLButtonElement>("[data-open]").forEach(
     (b) =>
       (b.onclick = () =>
@@ -831,7 +843,7 @@ function renderVault(s: State) {
       <div class="kpi"><small>Rescue fees earned</small><b>${fmt(fees.usdc, 2)} USDC</b><small>${fees.count} rescue${fees.count === 1 ? "" : "s"}${fees.count ? `, average fee ${pct(fees.avgFee)}` : ""}</small></div>
       <div class="kpi"><small>Steps in from</small><b>${pct(s.vaultMin, 0)}</b></div>
     </div>
-    <p class="note"><b>Not a promised rate.</b> The vault earns only when it rescues a loan (a fee of ${pct(s.vaultMin, 0)} to ${pct(s.maxFee, 0)} on the debt it repays),
+    <p class="note"><b>Not a promised rate.</b> The vault earns only when it rescues a loan (a fee of ${pct(s.vaultMin, 0)} to ${pct(s.maxFee - s.protocolFee)} on the debt it repays),
       so its yield depends on how often prices fall. The collateral it receives moves with its market price until it is sold.
       "Yield earned" is the share price growth since the first deposit${s.yields.since ? ` (${s.yields.since.toISOString().slice(0, 10)})` : ""}, shown per year only after 30 days of history.
       On testnet the price drops are simulated, so it says nothing about a future yield.</p>
@@ -866,7 +878,7 @@ function renderPledges(s: State) {
       <div class="kpi"><small>Fees earned by backers <span class="tag">real</span></small><b>${fmt(backers.usdc, 2)} USDC</b><small>${backers.count} rescue${backers.count === 1 ? "" : "s"} funded${backers.count ? `, average fee ${pct(backers.avgFee)}` : ""}</small></div>
       <div class="kpi"><small>Trustless Work fee</small><b>0.3 %</b></div>
     </div>
-    <p class="note"><b>What a backer earns:</b> each rescue pays the fee reached in the auction (at least the backer's own minimum, at most ${pct(s.maxFee, 0)})
+    <p class="note"><b>What a backer earns:</b> each rescue pays the fee reached in the auction (at least the backer's own minimum, at most ${pct(s.maxFee - s.protocolFee)})
       on the debt repaid, received as collateral. Money waits in the escrow between rescues and earns nothing there: the return depends on how many loans need rescuing.</p>
     ${s.pledges.length
       ? `<div class="tbl"><table><tr><th>Escrow</th><th>Backer</th><th>Ready</th><th>Rescues</th><th>Status</th></tr>${rows}</table></div>`

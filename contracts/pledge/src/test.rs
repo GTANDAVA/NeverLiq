@@ -37,7 +37,7 @@ fn setup<'a>() -> World<'a> {
         max_fee: 0_0500000,
         cap_share: 0_5000000,
     };
-    let engine = TestEngineClient::new(&b.env, &b.env.register(Engine, (b.admin.clone(), settings)));
+    let engine = TestEngineClient::new(&b.env, &b.env.register(Engine, (b.admin.clone(), settings, b.env.register(treasury::Treasury, (b.admin.clone(),)))));
     let owner = Address::generate(&b.env);
     b.mint(&b.xlm, &owner, 10_000 * ONE);
     let shield = TestShieldClient::new(

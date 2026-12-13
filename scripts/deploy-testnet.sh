@@ -203,9 +203,12 @@ done
 fi
 
 # ---------------------------------------------------------------- NeverLiq
-log "NeverLiq engine"
+log "NeverLiq treasury (receives the 0.25 % protocol fee) and engine"
+TREASURY=$(stellar contract deploy --wasm $W/treasury.wasm --source-account "$ADMIN" $NET --alias nl-treasury -- \
+  --admin "$A_ADMIN" 2>/dev/null | tail -1)
+save TREASURY "$TREASURY"
 ENGINE=$(stellar contract deploy --wasm $W/engine.wasm --source-account "$ADMIN" $NET --alias nl-engine -- \
-  --admin "$A_ADMIN" \
+  --admin "$A_ADMIN" --treasury "$TREASURY" \
   --settings '{"cap_share":"5000000","fee_step":"5000","max_fee":"500000","target_hf":"12500000","trigger_hf":"11000000"}' \
   2>/dev/null | tail -1)
 save ENGINE "$ENGINE"

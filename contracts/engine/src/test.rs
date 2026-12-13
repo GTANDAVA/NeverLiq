@@ -11,11 +11,13 @@ use soroban_sdk::{
     Address,
 };
 use testkit::{blend_world, BlendWorld, ONE};
+use treasury::Treasury;
 
 struct World<'a> {
     b: BlendWorld<'a>,
     engine: EngineClient<'a>,
     shield: TestShieldClient<'a>,
+    treasury: Address,
 }
 
 fn default_settings() -> Settings {
@@ -31,9 +33,14 @@ fn default_settings() -> Settings {
 /// Engine + one Shield: 10,000 XLM ($0.25) as collateral, 1,000 USDC borrowed.
 fn setup<'a>() -> World<'a> {
     let b = blend_world();
+    let treasury = b.env.register(Treasury, (b.admin.clone(),));
+    setup_with(b, treasury)
+}
+
+fn setup_with<'a>(b: BlendWorld<'a>, treasury: Address) -> World<'a> {
     let engine_id = b
         .env
-        .register(Engine, (b.admin.clone(), default_settings()));
+        .register(Engine, (b.admin.clone(), default_settings(), treasury.clone()));
     let engine = EngineClient::new(&b.env, &engine_id);
     let owner = Address::generate(&b.env);
     b.mint(&b.xlm, &owner, 10_000 * ONE);
@@ -50,7 +57,7 @@ fn setup<'a>() -> World<'a> {
     let shield = TestShieldClient::new(&b.env, &shield_id);
     shield.deposit_collateral(&(10_000 * ONE));
     shield.borrow(&(1_000 * ONE));
-    World { b, engine, shield }
+    World { b, engine, shield, treasury }
 }
 
 fn advance(w: &World, ledgers: u32) {
@@ -88,8 +95,10 @@ fn fee_starts_at_zero_rises_and_stops_at_the_cap() {
     assert_eq!(w.engine.quote(&w.shield.address).fee, 0_0100000); // 1 %
     advance(&w, 1_000);
     let q = w.engine.quote(&w.shield.address);
-    assert_eq!(q.fee, 0_0500000); // capped at 5 %
-    assert_eq!(q.fee_cap, 0_0500000);
+    // 4.75 % for the rescuer + 0.25 % for NeverLiq: 5 % in all, never more.
+    assert_eq!(q.fee, 0_0475000);
+    assert_eq!(q.fee_cap, 0_0475000);
+    assert_eq!(q.protocol_fee, 0_0025000);
 }
 
 #[test]
@@ -119,6 +128,12 @@ fn rescue_brings_health_back_to_target() {
     // Value received ≤ value paid × (1 + fee): the borrower pays at most the fee.
     let received = q.collateral_out * 0_1900000 / ONE;
     assert!(received <= q.debt_repaid * (ONE + q.fee) / ONE);
+
+    // NeverLiq's treasury got 0.25 % of the debt repaid; the engine kept nothing.
+    assert_eq!(xlm.balance(&w.treasury), q.protocol_out);
+    let fee_value = q.protocol_out * 0_1900000 / ONE;
+    assert!(close_to(fee_value, q.debt_repaid * 25 / 10_000, 2), "{}", fee_value);
+    assert_eq!((xlm.balance(&w.engine.address), usdc.balance(&w.engine.address)), (0, 0));
 }
 
 #[test]
@@ -134,8 +149,58 @@ fn fee_cap_is_always_below_the_platform_liquidation_premium() {
     let q = w.engine.quote(&w.shield.address);
     let h = w.engine.health(&w.shield.address);
     assert_eq!(q.fee, q.fee_cap);
-    assert!(q.fee_cap < h.liq_premium);
-    assert!(close_to(q.fee_cap, 0_1093750, 10)); // 21.875 % ÷ 2
+    assert!(q.fee_cap + q.protocol_fee < h.liq_premium);
+    assert!(close_to(q.fee_cap + q.protocol_fee, 0_1093750, 10)); // 21.875 % ÷ 2
+}
+
+/// The borrower's total cost stays under the cap even if the cap is tiny, and the rescuer keeps at least half.
+#[test]
+fn protocol_fee_shrinks_under_a_tiny_cap() {
+    let w = setup();
+    let mut s = default_settings();
+    s.max_fee = 0_0030000; // 0.3 % in all
+    w.engine.set_settings(&s);
+    w.b.feed.set_price(&w.b.xlm, &0_1900000);
+    w.engine.open(&w.shield.address);
+    advance(&w, 1_000);
+    let q = w.engine.quote(&w.shield.address);
+    assert_eq!((q.fee, q.protocol_fee), (0_0015000, 0_0015000));
+}
+
+#[test]
+fn a_treasury_that_cannot_receive_never_blocks_a_rescue() {
+    let b = blend_world();
+    // A classic account that does not hold the asset: the transfer to it fails.
+    let broken = Address::from_str(&b.env, "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7");
+    let w = setup_with(b, broken);
+    w.b.feed.set_price(&w.b.xlm, &0_1900000);
+    w.engine.open(&w.shield.address);
+    advance(&w, 20);
+    let rescuer = Address::generate(&w.b.env);
+    w.b.mint(&w.b.usdc, &rescuer, 1_000 * ONE);
+    approve_engine(&w, &rescuer);
+    let quoted = w.engine.quote(&w.shield.address);
+    let q = w.engine.accept(&w.shield.address, &rescuer, &0_0100000);
+
+    assert!(close_to(w.engine.health(&w.shield.address).hf, 1_2500000, 0_0010000));
+    assert!(quoted.protocol_out > 0);
+    assert_eq!(q.protocol_out, 0);
+    assert_eq!(q.collateral_out, quoted.collateral_out + quoted.protocol_out);
+    let xlm = TokenClient::new(&w.b.env, &w.b.xlm);
+    assert_eq!(xlm.balance(&rescuer), q.collateral_out);
+    assert_eq!(xlm.balance(&w.engine.address), 0);
+}
+
+/// Saving a loan with no rescue costs nothing.
+#[test]
+fn no_rescue_no_fee() {
+    let w = setup();
+    w.b.feed.set_price(&w.b.xlm, &0_1900000);
+    w.engine.open(&w.shield.address);
+    advance(&w, 100);
+    w.b.feed.set_price(&w.b.xlm, &0_2500000);
+    w.engine.cancel(&w.shield.address);
+    assert_eq!(TokenClient::new(&w.b.env, &w.b.xlm).balance(&w.treasury), 0);
 }
 
 #[test]

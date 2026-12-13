@@ -4,8 +4,9 @@ import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 
 // Testnet addresses written by scripts/deploy-testnet.sh.
+const envFile = resolve(__dirname, "../deployments/testnet.env");
 const env = Object.fromEntries(
-  readFileSync(resolve(__dirname, "../deployments/testnet.env"), "utf8")
+  readFileSync(envFile, "utf8")
     .split(/\r?\n/)
     .filter((l) => /^[A-Z_0-9]+=/.test(l))
     .map((l) => l.split("=") as [string, string]),
@@ -39,6 +40,11 @@ function demoShock(): Plugin {
   return {
     name: "neverliq-demo-shock",
     configureServer(server) {
+      // New addresses: reload them without restarting by hand.
+      server.watcher.add(envFile);
+      server.watcher.on("change", (file) => {
+        if (resolve(file) === envFile) void server.restart();
+      });
       server.middlewares.use("/api/shock", (req, res) => {
         const url = new URL(req.url ?? "", "http://localhost");
         const which = url.searchParams.get("asset");

@@ -39,7 +39,7 @@ fn setup<'a>() -> World<'a> {
         max_fee: 0_0500000,
         cap_share: 0_5000000,
     };
-    let engine_id = b.env.register(Engine, (b.admin.clone(), settings));
+    let engine_id = b.env.register(Engine, (b.admin.clone(), settings, b.env.register(treasury::Treasury, (b.admin.clone(),))));
     let engine = TestEngineClient::new(&b.env, &engine_id);
 
     let owner = Address::generate(&b.env);

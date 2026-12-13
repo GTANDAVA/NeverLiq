@@ -11,8 +11,10 @@ use soroban_sdk::{contractclient, contracttype, Address, Env, Map, String, Vec};
 pub struct Quote {
     pub fee: i128,
     pub fee_cap: i128,
+    pub protocol_fee: i128,
     pub debt_repaid: i128,
     pub collateral_out: i128,
+    pub protocol_out: i128,
     pub hf_before: i128,
 }
 

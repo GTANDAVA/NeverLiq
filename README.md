@@ -11,7 +11,8 @@ stellar contract build
 
 - `contracts/shield`: one borrower's position on a Blend pool; owner keeps full control, the rescue engine can only `rescue`.
 - `contracts/cdp-shield`: the same for an EquitX collateralized debt position (pool C, xBTC backed by XLM).
-- `contracts/engine`: rescue engine: health (Blend or EquitX), reverse Dutch auction, fee capped below what a liquidation would cost.
+- `contracts/engine`: rescue engine: health (Blend or EquitX), reverse Dutch auction, fee capped below what a liquidation would cost, NeverLiq's 0.25 % included.
+- `contracts/treasury`: receives NeverLiq's fee; only the admin can withdraw.
 - `contracts/vault`: Rescue Vault: pooled USDC that always bids, earns the rescue fees.
 - `contracts/pledge`: Rescue Pledges: a backer's USDC locked in a [Trustless Work](https://www.trustlesswork.com) escrow, released only to rescue a loan.
 - `contracts/price-adapter`: SEP-40 adapter over Reflector (see Prices below).
@@ -19,6 +20,25 @@ stellar contract build
 - `contracts/tap`: testnet tap of test CETES (20,000 per address, once; no admin), so anyone can open a loan on pool B from the web app (`bash scripts/deploy-tap.sh`).
 - `vendor/blend`, `vendor/equitx`: the real Blend v2 and EquitX contracts, used in tests and on testnet.
 - `docs/ARCHITECTURE.md`: design and roadmap.
+
+## Who pays, who earns
+
+The borrower pays only if the loan is rescued, on the part of the debt that was repaid:
+
+| | Rate | Goes to |
+|---|---|---|
+| Rescue fee | set by the auction, about 1 % | the rescuer (Vault depositors, a pledge backer, anyone) |
+| Protocol fee | 0.25 % | the NeverLiq treasury |
+| **Total** | **about 1.25 %, never more than 5 %** | instead of a 10 to 14 % liquidation penalty |
+
+Example: on a $1,000 loan, a rescue that repays $350 of debt costs about $4.38 (3.50 + 0.88). A 14 % penalty on the same $350 is $49.
+
+- 0.25 % is a constant in the engine: nobody, the admin included, can raise it on a deployed engine.
+- It is paid in the collateral token, in the same transaction as the rescue. The engine keeps nothing.
+- If the treasury cannot receive it, the rescue still goes through and the rescuer gets that part.
+- No fee to open a loan, no subscription, nothing when no rescue happens.
+
+Next step, not tested with partners yet: wallets and lending apps that offer "protected by NeverLiq" to their own users.
 
 ## Testnet demo
 
@@ -52,12 +72,13 @@ to each Blend pool and borrows 158,000 back, so the pool sits near its 80 % targ
 ```
 cd web && npm install && npx vite --port 5179     # http://localhost:5179
 node e2e/flow.mjs                                 # automated end-to-end run, virtual passkey
+OLD=C… NEW=C… node e2e/engine-update.mjs           # moves a Shield from an earlier engine to the current one
 node e2e/pools.mjs                                # opens a real loan on pool B (CETES) and pool C (EquitX xBTC)
 ```
 
 One page at a time from a side menu (a menu button on phones), night or day mode (sun / moon in the top bar), live Reflector prices in the top bar.
 
-0. **Overview**: what a rescue is, live figures (loans protected, at risk, USDC ready, fee cap), the 4 steps, and for each market the liquidation penalty next to the rescue fee, with its live borrow APY (Blend's rate compounded daily; read from the pool: utilization, rate curve, rate modifier, backstop share). The rescue fee shown (~1 %) is a target, not a guarantee: it is the fee at which the Rescue Vault steps in on USDC loans (pools A and B). The Vault holds no xBTC, so on EquitX the fee depends on xBTC holders. Fees are always capped at 5 %.
+0. **Overview**: what a rescue is, live figures (loans protected, at risk, USDC ready, fee cap), the 4 steps, and for each market the liquidation penalty next to the rescue fee, with its live borrow APY (Blend's rate compounded daily; read from the pool: utilization, rate curve, rate modifier, backstop share). The rescue fee shown (~1.25 %, all included) is a target, not a guarantee: it is the fee at which the Rescue Vault steps in on USDC loans (pools A and B), 1 %, plus NeverLiq's 0.25 %. The Vault holds no xBTC, so on EquitX the fee depends on xBTC holders. The total is always capped at 5 %.
 1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
 2. **Shield**: the user picks a pool (Blend A: XLM → USDC, Blend B: CETES → USDC, EquitX: XLM → xBTC) and the app deploys their own Shield on it, with test funds (XLM, or CETES from the tap). Deposit, borrow and repay are signed with the passkey; on EquitX one step deposits XLM and mints xBTC to health 1.40. A 4-step tracker shows what is done, and a pool panel shows its contract, rates, usage and how much can be borrowed.
 3. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).

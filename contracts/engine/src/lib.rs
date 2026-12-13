@@ -11,6 +11,9 @@
 //!    current fee pays part of the debt and receives collateral worth
 //!    `debt × (1 + fee)`. Sized to bring health back to the target.
 //!    If health is not back above the trigger, everything is reverted.
+//! 5. NeverLiq's revenue: on a successful rescue only, `PROTOCOL_FEE` (0.25 % of
+//!    the debt repaid) goes to the treasury, in collateral. The cap covers both
+//!    fees together, so the borrower's total cost stays under it.
 //!
 //! All ratios use 7 decimals (1_0000000 = 1.0 = 100 %), like Blend.
 
@@ -24,6 +27,9 @@ use soroban_sdk::{
 
 const S7: i128 = 1_0000000;
 const S12: i128 = 1_000_000_000_000;
+/// NeverLiq's fee on the debt repaid by a rescue: 0.25 %. A constant, so nobody
+/// (the admin included) can raise it on a deployed engine.
+pub const PROTOCOL_FEE: i128 = 0_0025000;
 const DAY_IN_LEDGERS: u32 = 17_280;
 
 #[contracttype]
@@ -35,9 +41,9 @@ pub struct Settings {
     pub target_hf: i128,
     /// Fee increase per ledger (e.g. 0.05 % per ledger, ~5 s).
     pub fee_step: i128,
-    /// Absolute fee ceiling (e.g. 5 %).
+    /// Absolute ceiling on what a rescue costs, NeverLiq's fee included (e.g. 5 %).
     pub max_fee: i128,
-    /// Share of the platform's liquidation premium the fee may reach (e.g. 50 %).
+    /// Share of the platform's liquidation premium that cost may reach (e.g. 50 %).
     pub cap_share: i128,
 }
 
@@ -59,14 +65,18 @@ pub struct Health {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Quote {
-    /// Current rescue fee.
+    /// Current rescue fee, for the rescuer.
     pub fee: i128,
-    /// The most the fee can ever reach for this position.
+    /// The most the rescuer's fee can ever reach for this position.
     pub fee_cap: i128,
+    /// NeverLiq's fee, on top of `fee`.
+    pub protocol_fee: i128,
     /// Debt tokens the rescuer pays.
     pub debt_repaid: i128,
     /// Collateral tokens the rescuer receives.
     pub collateral_out: i128,
+    /// Collateral tokens the treasury receives.
+    pub protocol_out: i128,
     pub hf_before: i128,
 }
 
@@ -75,6 +85,7 @@ pub struct Quote {
 enum DataKey {
     Admin,
     Settings,
+    Treasury,
     /// Ledger at which the auction on this Shield opened.
     Auction(Address),
 }
@@ -109,6 +120,8 @@ pub struct RescueDone {
     pub fee: i128,
     pub debt_repaid: i128,
     pub collateral_out: i128,
+    /// Collateral really received by the treasury.
+    pub protocol_out: i128,
     pub hf_after: i128,
 }
 
@@ -123,11 +136,21 @@ pub struct Engine;
 
 #[contractimpl]
 impl Engine {
-    pub fn __constructor(env: Env, admin: Address, settings: Settings) -> Result<(), Error> {
+    pub fn __constructor(env: Env, admin: Address, settings: Settings, treasury: Address) -> Result<(), Error> {
         check_settings(&settings)?;
         env.storage().instance().set(&DataKey::Admin, &admin);
         env.storage().instance().set(&DataKey::Settings, &settings);
+        env.storage().instance().set(&DataKey::Treasury, &treasury);
         Ok(())
+    }
+
+    /// Where the protocol fee goes (set once, at deployment).
+    pub fn treasury(env: Env) -> Address {
+        env.storage().instance().get(&DataKey::Treasury).unwrap()
+    }
+
+    pub fn protocol_fee(_env: Env) -> i128 {
+        PROTOCOL_FEE
     }
 
     pub fn settings(env: Env) -> Settings {
@@ -144,7 +167,6 @@ impl Engine {
 
     /// Health of a Shield's position, as the engine sees it.
     pub fn health(env: Env, shield: Address) -> Result<Health, Error> {
-        let cfg = ShieldClient::new(&env, &shield).config();
         health(&env, &shield)
     }
 
@@ -161,7 +183,6 @@ impl Engine {
         if env.storage().persistent().has(&key) {
             return Err(Error::AuctionOpen);
         }
-        let cfg = ShieldClient::new(&env, &shield).config();
         let h = health(&env, &shield)?;
         if h.hf >= s.trigger_hf {
             return Err(Error::NotAtRisk);
@@ -199,7 +220,24 @@ impl Engine {
             &shield,
             &q.debt_repaid,
         );
-        sh.rescue(&rescuer, &q.debt_repaid, &q.collateral_out);
+        // The Shield pays one recipient, so the collateral comes here first and is
+        // split at once: the engine keeps nothing.
+        let me = env.current_contract_address();
+        let total = q.collateral_out + q.protocol_out;
+        sh.rescue(&me, &q.debt_repaid, &total);
+        let coll = TokenClient::new(&env, &cfg.collateral);
+        // A treasury that cannot receive must never block a rescue: its part then
+        // goes to the rescuer.
+        let paid = q.protocol_out > 0
+            && matches!(coll.try_transfer(&me, &Self::treasury(env.clone()), &q.protocol_out), Ok(Ok(())));
+        let protocol_out = if paid { q.protocol_out } else { 0 };
+        coll.transfer(&me, &rescuer, &(total - protocol_out));
+        // Debt tokens the protocol did not need go back to the rescuer.
+        let debt = TokenClient::new(&env, &cfg.debt);
+        let unused = debt.balance(&me);
+        if unused > 0 {
+            debt.transfer(&me, &rescuer, &unused);
+        }
 
         let after = health(&env, &shield)?;
         if after.hf < s.trigger_hf {
@@ -211,11 +249,12 @@ impl Engine {
             rescuer,
             fee: q.fee,
             debt_repaid: q.debt_repaid,
-            collateral_out: q.collateral_out,
+            collateral_out: total - protocol_out,
+            protocol_out,
             hf_after: after.hf,
         }
         .publish(&env);
-        Ok(q)
+        Ok(Quote { collateral_out: total - protocol_out, protocol_out, ..q })
     }
 
     /// Close an auction whose position recovered on its own (price went back up,
@@ -225,7 +264,6 @@ impl Engine {
         if !env.storage().persistent().has(&key) {
             return Err(Error::NoAuction);
         }
-        let cfg = ShieldClient::new(&env, &shield).config();
         if health(&env, &shield)?.hf < settings(&env).trigger_hf {
             return Err(Error::StillAtRisk);
         }
@@ -329,18 +367,23 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
         return Err(Error::NotAtRisk);
     }
 
+    // What the borrower can pay in all, then the rescuer's part of it. Under a very
+    // low cap NeverLiq takes less, so rescuers always keep at least half.
+    let cost_cap = core::cmp::min(s.max_fee, h.liq_premium * s.cap_share / S7);
+    let protocol_fee = core::cmp::min(PROTOCOL_FEE, cost_cap / 2);
+    let fee_cap = cost_cap - protocol_fee;
     // Fee: rises from 0 by `fee_step` per ledger, capped.
-    let fee_cap = core::cmp::min(s.max_fee, h.liq_premium * s.cap_share / S7);
     let elapsed = (env.ledger().sequence() - start) as i128;
     let fee = core::cmp::min(fee_cap, s.fee_step * elapsed);
 
-    // Size: repay R (value) of debt and take R × (1 + fee) of collateral so that
-    //   (C − R(1+fee)·cf) ÷ (L − R÷lf) = target
-    //   R = (target·L − C) ÷ (target÷lf − (1+fee)·cf)
+    // Size: repay R (value) of debt and take R × (1 + cost) of collateral
+    // (cost = rescuer's fee + NeverLiq's fee) so that
+    //   (C − R(1+cost)·cf) ÷ (L − R÷lf) = target
+    //   R = (target·L − C) ÷ (target÷lf − (1+cost)·cf)
     let Params { pc, pd, cf, lf, c_dec, d_dec, debt_amount } = params(env, shield, &cfg)?;
 
     let num = s.target_hf * h.liability / S7 - h.collateral;
-    let den = s.target_hf * S7 / lf - (S7 + fee) * cf / S7;
+    let den = s.target_hf * S7 / lf - (S7 + fee + protocol_fee) * cf / S7;
     if num <= 0 || den <= 0 {
         return Err(Error::NotAtRisk);
     }
@@ -354,13 +397,17 @@ fn quote(env: &Env, shield: &Address) -> Result<Quote, Error> {
 
     let dd = pow10(d_dec);
     let debt_repaid = core::cmp::min((r_value * dd + pd - 1) / pd, debt_amount);
-    let collateral_out = debt_repaid * pd * (S7 + fee) * pow10(c_dec) / (dd * S7 * pc);
+    let out = |rate: i128| debt_repaid * pd * rate * pow10(c_dec) / (dd * S7 * pc);
+    let collateral_out = out(S7 + fee);
+    let protocol_out = out(protocol_fee);
 
     Ok(Quote {
         fee,
         fee_cap,
+        protocol_fee,
         debt_repaid,
         collateral_out,
+        protocol_out,
         hf_before: h.hf,
     })
 }

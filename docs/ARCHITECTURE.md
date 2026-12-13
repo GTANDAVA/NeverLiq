@@ -195,11 +195,6 @@ rescue happening before the liquidation.
   - The vault holds USDC, so pool C is rescued by xBTC holders (outside rescuers).
     Live: XLM −24 %, health 1.065 → 1.250, fee 1.4 %, 0.0028 xBTC repaid for
     1,466 XLM. Same again from the web app ("Rescue with xBTC"): 1.07 → 1.25.
-  - xBTC: [](https://stellar.expert/explorer/testnet/contract/)
-  - Pool C price adapter: [](https://stellar.expert/explorer/testnet/contract/)
-  - Shield C: [](https://stellar.expert/explorer/testnet/contract/)
-  - Engine: [](https://stellar.expert/explorer/testnet/contract/)
-  - Vault: [](https://stellar.expert/explorer/testnet/contract/)
 - **Block 7 done**: Rescue Pledges in Trustless Work escrows.
   - A backer (outside rescuer) proves they will rescue: their USDC sits in a
     Trustless Work single-release escrow whose approver, release signer,
@@ -232,3 +227,15 @@ rescue happening before the liquidation.
   - Pool A: [CDLA7O54XX5OI76PFU7WUVIMIVQHYUOF76OJKK73F75OTAK63J546UV2](https://stellar.expert/explorer/testnet/contract/CDLA7O54XX5OI76PFU7WUVIMIVQHYUOF76OJKK73F75OTAK63J546UV2)
   - Pool B: [CCSO6HZAC4I54BBJHXMGJ6ZETVUTPJHNHUV6FC4M66CHVW4EEYNJEZVA](https://stellar.expert/explorer/testnet/contract/CCSO6HZAC4I54BBJHXMGJ6ZETVUTPJHNHUV6FC4M66CHVW4EEYNJEZVA)
   - xBTC (pool C): [CBV26YED6SI4OLEH3WBEEU3PMSULMBSERSBTKT5AKYYEQADCV22CB5V5](https://stellar.expert/explorer/testnet/contract/CBV26YED6SI4OLEH3WBEEU3PMSULMBSERSBTKT5AKYYEQADCV22CB5V5)
+- **Block 9 done**: protocol fee, 0.25 % of the debt repaid by a rescue (13 Dec 2026), `scripts/protocol-fee.sh`.
+  - The engine asks the Shield for rescuer's part + protocol's part, then splits the collateral in the
+    same transaction: rescuer, and `contracts/treasury`. Shields are unchanged.
+  - The caps now cover both fees: rescuer's fee ≤ min(5 %, half the liquidation penalty) − 0.25 %.
+  - A failed transfer to the treasury never blocks a rescue (tested with an account that cannot hold the asset).
+  - Shields that point at an earlier engine: their owner signs `set_engine` ("Update protection" in the app).
+  - Live, one rescue per kind of rescuer: Vault (pool B, 185.29 USDC repaid, 10.13 CETES to the treasury),
+    xBTC holder (pool C, 1.80 XLM), pledge (pool A, 55.95 USDC repaid, 1.49 XLM).
+  - Engine: [CAC4DG4O5UQJVV6CICLZD77YB2TNXDHWICYIH6JEDPS5UHTCDHRC44DW](https://stellar.expert/explorer/testnet/contract/CAC4DG4O5UQJVV6CICLZD77YB2TNXDHWICYIH6JEDPS5UHTCDHRC44DW)
+  - Treasury: [CDSM64IO7HBT2LH2MI6Z6RDQSV4NQP5KK5XOB6JKEUVWHKOBHFNFMC6F](https://stellar.expert/explorer/testnet/contract/CDSM64IO7HBT2LH2MI6Z6RDQSV4NQP5KK5XOB6JKEUVWHKOBHFNFMC6F)
+  - Vault: [CC77UE252R3CFLNH6KRKPMC6B3MXQ2QV2IACCGHUO65D325M2RZL74K7](https://stellar.expert/explorer/testnet/contract/CC77UE252R3CFLNH6KRKPMC6B3MXQ2QV2IACCGHUO65D325M2RZL74K7)
+  - Pledge desk: [CBQZE4LYD3FFCSI3I7DBTNO6NURUW7SD2LEOLLNFCLDQH7KWKUCHI5LB](https://stellar.expert/explorer/testnet/contract/CBQZE4LYD3FFCSI3I7DBTNO6NURUW7SD2LEOLLNFCLDQH7KWKUCHI5LB)
