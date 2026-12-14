@@ -280,12 +280,15 @@ export type State = Awaited<ReturnType<typeof loadState>>;
 
 const pct = (v: bigint, d = 2) => `${fmt(v * 100n, d)} %`;
 
+/** Green from here: a rescue brings a loan back to 1.25, and prices move a little right after. */
+const SAFE = 1.2;
+
 /** Health gauge from 0.95 to 1.55: liquidation 1.00, rescue 1.10, target 1.25. */
 function gauge(hf: bigint | undefined, big = false) {
   const inf = hf === undefined || hf > 1000n * BigInt(ONE);
   const v = inf ? Infinity : Number(hf) / ONE;
   const pos = (x: number) => Math.max(0, Math.min(100, ((x - 0.95) / 0.6) * 100));
-  const cls = v >= 1.25 ? "s-safe" : v >= 1.1 ? "s-watch" : "s-danger";
+  const cls = v >= SAFE ? "s-safe" : v >= 1.1 ? "s-watch" : "s-danger";
   const labels = big
     ? `<div class="glbl"><span style="left:${pos(1)}%">1.00 liquidation</span><span style="left:${pos(1.1)}%">1.10 rescue</span><span style="left:${pos(1.25)}%">1.25 target</span></div>`
     : "";
@@ -298,7 +301,7 @@ function status(l: Loan, trigger: number) {
   const v = Number(l.h.hf) / ONE;
   if (l.auction) return `<span class="pill s-danger">auction open</span>`;
   if (v < trigger) return `<span class="pill s-danger">at risk</span>`;
-  if (v < 1.25) return `<span class="pill s-watch">watch</span>`;
+  if (v < SAFE) return `<span class="pill s-watch">watch</span>`;
   return `<span class="pill s-safe">safe</span>`;
 }
 
@@ -805,11 +808,17 @@ async function walletCall(contractId: string, fn: string, args: Record<string, u
 
 // ---------------------------------------------------------------- market
 
+/** Someone else's loan at risk: the way to the rescuer's page, where one rescues with their own wallet. */
+const YOURSELF = `<a class="btn primary" href="#rescuer">Rescue it yourself</a>`;
+
 function rescueAction(l: Loan, s: State): string {
   const q = l.q;
   if (l.oldEngine) return l.mine ? `<a class="btn sm" href="#loan/${l.pool}">Update protection</a>` : "";
   if (!l.auction) {
-    return l.h && Number(l.h.hf) / ONE < s.trigger ? `<button class="btn primary" data-open="${l.id}">Open rescue auction</button>` : "";
+    if (!l.h || Number(l.h.hf) / ONE >= s.trigger) return "";
+    return l.mine
+      ? `<button class="btn primary" data-open="${l.id}">Open rescue auction</button>`
+      : `${YOURSELF} <button class="btn sm" data-open="${l.id}">Only open the auction</button>`;
   }
   if (!q) return "";
   const fee = BigInt(q.fee);
@@ -835,8 +844,8 @@ function rescueAction(l: Loan, s: State): string {
     .filter((f) => f < s.vaultMin)
     .sort((a, b) => Number(a - b))[0];
   return next
-    ? `<div class="wait">Pledge at ${pct(next)} in ~${when(next)} s<br>Vault at ${pct(s.vaultMin, 0)} in ~${when(s.vaultMin)} s</div>`
-    : `<div class="wait">Vault steps in at ${pct(s.vaultMin, 0)}<br>in ~${when(s.vaultMin)} s</div>`;
+    ? `${l.mine ? "" : YOURSELF}<div class="wait">Pledge at ${pct(next)} in ~${when(next)} s<br>Vault at ${pct(s.vaultMin, 0)} in ~${when(s.vaultMin)} s</div>`
+    : `${l.mine ? "" : YOURSELF}<div class="wait">Vault steps in at ${pct(s.vaultMin, 0)}<br>in ~${when(s.vaultMin)} s</div>`;
 }
 
 function renderMarket(s: State) {

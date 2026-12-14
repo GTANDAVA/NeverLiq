@@ -84,10 +84,15 @@ try {
   await shock(2400);
   log("XLM −24 %");
   await page.waitForSelector("[data-offer-open]", { timeout: 60_000 });
-  await step("Open the auction", "[data-offer-open]");
+  await step("Start the auction (and allow the payment)", "[data-offer-open]");
   await page.waitForSelector("[data-offer]", { timeout: 60_000 });
   log(`offer: ${await text(".offer:has([data-offer])")}`);
   if (out) await page.screenshot({ path: `${out}/rescuer-${mode}-offer.png`, fullPage: true });
+  const gain = () => page.locator(".offer:has([data-offer]) [data-fee]").innerText().then(parseFloat);
+  const before = await gain();
+  await page.waitForTimeout(7000);
+  assert.ok((await gain()) > before, "the reward grows on screen");
+  log(`reward ${before} % → ${await gain()} %, button: ${await text("[data-offer]")}`);
   await step("Rescue with my wallet", "[data-offer]");
   await page.waitForSelector("#r-history:not([hidden])", { timeout: 60_000 });
   log(`my rescues: ${await text("#r-list tr:nth-child(2)")}`);

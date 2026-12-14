@@ -137,11 +137,11 @@ td.act .btn { margin: 2px 0; white-space: normal; text-align: center; }
 .s-safe { color: var(--safe); } .s-watch { color: var(--watch); } .s-danger { color: var(--danger); }
 .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--muted); font-weight: 600; }
 
-/* Health gauge: 1.00 liquidation · 1.10 rescue · 1.25 target; the marker is this loan. */
+/* Health gauge: red under 1.10 (rescue), green from 1.20; the marker is this loan. */
 .gauge { min-width: 120px; }
 .gauge .hfv { font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
 .gbar { position: relative; height: 6px; border-radius: 99px; margin: 8px 0 4px;
-  background: linear-gradient(90deg, var(--danger) 0 25%, var(--watch) 25% 50%, var(--safe) 50% 100%); }
+  background: linear-gradient(90deg, var(--danger) 0 25%, var(--watch) 25% 41.7%, var(--safe) 41.7% 100%); }
 .gbar i { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 3px solid var(--ink); transform: translate(-50%, -50%); transition: left .4s; }
 .glbl { position: relative; height: 14px; font: 500 10px var(--mono); color: var(--muted); }
 .glbl span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
@@ -329,7 +329,8 @@ td.cost small { font-weight: 400; white-space: normal; }
 .offers { display: flex; flex-direction: column; gap: 10px; }
 .offer { display: flex; align-items: center; gap: 14px 26px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 16px 18px; }
 .offer .asset { min-width: 190px; } .offer .asset small { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; }
-.offer .btn { margin-left: auto; } .offer .grow { flex: 1; }
+.offer .hint { flex-basis: 100%; margin: 0; color: var(--muted); font-size: 13px; } .offer [data-gain] { font-variant-numeric: tabular-nums; }
+.offer .btn { margin-left: auto; font-variant-numeric: tabular-nums; } .offer .grow { flex: 1; }
 .subline.after { margin: 10px 0 0; }
 .lock .narrow input { width: 3.4rem; }
 .mine { color: var(--muted); } .mine:empty { display: none; } .mine b { color: var(--ink); }

@@ -1,7 +1,7 @@
 // "Become a rescuer": the rescuer's point of view. Rescue now with their own wallet, or lock USDC and sleep.
 import { NL, ONE, build, ensureFeePayer, fmt, read, server, submitAssembled } from "./chain";
 import { acceptTokens, connectFreighter, freighterCall } from "./freighter";
-import { escrowCost, openPledge } from "./pledges";
+import { escrowCost, openPledge, pledgeFee } from "./pledges";
 import type { Loan, State } from "./main";
 
 type Deps = {
@@ -56,6 +56,29 @@ async function getTestUsdc() {
  */
 async function rescueNow(l: Loan, cap: bigint) {
   const me = account()!;
+  await allowPayment(l, me);
+  await d.explain({ ...d.errors.engine, 3: "someone rescued this loan before you" }, () =>
+    call(NL.ENGINE, "accept", { shield: l.id, rescuer: me, max_fee: cap }));
+}
+
+/**
+ * Start the auction, and let the engine take the payment right away: the reward grows meanwhile, and "Rescue"
+ * is then a single signature.
+ */
+async function start(l: Loan) {
+  const me = account();
+  if (me && l.pool !== "C" && (await balance(NL.USDC, me)) === 0n) throw new Error("this wallet has no USDC yet. Click \"Get 1,000 test USDC\" first");
+  await d.explain(d.errors.engine, async () => submitAssembled(await build(NL.ENGINE, "open", { shield: l.id })));
+  if (!me || l.pool === "C") return;
+  try {
+    await allowPayment(l, me);
+  } catch (e: any) {
+    throw new Error(`the auction is running, but the payment is not allowed yet (${e?.message ?? e}). Click Rescue to go on`);
+  }
+}
+
+/** Let the engine take this rescue's payment, if it cannot yet. */
+async function allowPayment(l: Loan, me: string) {
   const token = l.pool === "C" ? NL.XBTC : NL.USDC;
   const unit = d.pools[l.pool].debt;
   if (freighter) await acceptTokens(freighter);
@@ -71,36 +94,56 @@ async function rescueNow(l: Loan, cap: bigint) {
       // USDC (classic asset contract) and xBTC name this field differently.
       expiration_ledger: sequence + 1000, live_until_ledger: sequence + 1000 });
   }
-  await d.explain({ ...d.errors.engine, 3: "someone rescued this loan before you" }, () =>
-    call(NL.ENGINE, "accept", { shield: l.id, rescuer: me, max_fee: cap }));
 }
 
 // ---------------------------------------------------------------- page
 
 const OPEN = new Map<string, Loan>();
+/** The auctions on screen: between two reads of the chain, the reward is moved forward one step per ledger. */
+const LIVE = new Map<string, { debt: bigint; fee: bigint; cap: bigint; step: bigint; at: number; dec: number; unit: string }>();
+
+function paintLive() {
+  for (const [id, a] of LIVE) {
+    const el = document.querySelector<HTMLElement>(`.offer[data-live="${id}"]`);
+    if (!el) continue;
+    const steps = BigInt(Math.floor((Date.now() - a.at) / 5000));
+    const fee = a.fee + steps * a.step > a.cap ? a.cap : a.fee + steps * a.step;
+    const gain = `${fmt((a.debt * fee) / BigInt(ONE), a.dec)} ${a.unit}`;
+    el.querySelector("[data-gain]")!.textContent = `+${gain}`;
+    el.querySelector("[data-fee]")!.textContent = `${pct(fee)}, rising`;
+    const b = el.querySelector<HTMLButtonElement>("[data-offer]")!;
+    if (account()) b.textContent = `Rescue, earn ${gain}`;
+  }
+}
 
 function renderOffers(s: State) {
   const me = account();
   const offers = s.loans.filter((l) => !l.oldEngine && l.h && Number(l.h.hf) / ONE < s.trigger);
   OPEN.clear();
+  LIVE.clear();
   for (const l of offers) OPEN.set(l.id, l);
   $("offers").innerHTML = offers.length
     ? offers.map((l) => {
         const p = d.pools[l.pool];
         const dec = l.pool === "C" ? 6 : 2;
-        const name = `<div class="asset">${d.pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt}<small>health ${(Number(l.h!.hf) / ONE).toFixed(3)} · ${d.link(l.id)}</small></div></div>`;
-        if (!l.q) return `<div class="offer">${name}<span class="muted grow">At risk, no auction yet.</span><button class="btn primary" data-offer-open="${l.id}">Open the auction</button></div>`;
+        const name = `<div class="asset">${d.pair(p.coll, p.debt)}<div>${p.coll} → ${p.debt}<small>health ${(Number(l.h!.hf) / ONE).toFixed(3)}${l.mine ? " · your own loan" : ""} · ${d.link(l.id)}</small></div></div>`;
+        if (!l.q) return `<div class="offer">${name}<span class="muted grow">At risk. Start the auction: your reward begins at 0 % and grows every 5 seconds.</span><button class="btn primary" data-offer-open="${l.id}">Start the auction</button></div>`;
         const debt = BigInt(l.q.debt_repaid), fee = BigInt(l.q.fee);
-        return `<div class="offer">${name}
+        LIVE.set(l.id, { debt, fee, cap: BigInt(l.q.fee_cap), step: s.step, at: Date.now(), dec, unit: p.debt });
+        // Who may take it first: the cheapest pledge big enough, else the Vault (USDC loans only).
+        const pledge = l.pool === "C" ? undefined : s.pledges.filter((x) => x.capacity >= debt).map((x) => pledgeFee(x, debt)).sort((a, b) => Number(a - b))[0];
+        const rival = l.pool === "C" ? "" : pledge !== undefined && pledge < s.vaultMin ? `a pledge can take it from ${pct(pledge)}` : `the Vault can take it from ${pct(s.vaultMin)}`;
+        return `<div class="offer" data-live="${l.id}">${name}
           <div class="stat"><small>You pay</small><b>${fmt(debt, dec)} ${p.debt}</b></div>
           <div class="stat"><small>You receive</small><b>${fmt(l.q.collateral_out)} ${p.coll}</b></div>
-          <div class="stat"><small>Your reward</small><b class="s-safe">+${fmt((debt * fee) / BigInt(ONE), dec)} ${p.debt}</b><small>${pct(fee)}, rising</small></div>
-          <button class="btn good" data-offer="${l.id}"${me ? "" : " disabled"}>${me ? "Rescue" : "Connect first"}</button></div>`;
+          <div class="stat"><small>Your reward</small><b class="s-safe" data-gain></b><small data-fee></small></div>
+          <button class="btn good" data-offer="${l.id}"${me ? "" : " disabled"}>${me ? "Rescue" : "Connect first"}</button>
+          <p class="hint">Wait to earn more, or click before someone else${rival ? `: ${rival}` : ""}.</p></div>`;
       }).join("")
     : `<div class="empty"><b>Every loan is safe</b><span class="muted">An offer appears here as soon as a loan goes under health ${s.trigger.toFixed(2)}.</span>${d.local ? `<a class="btn" href="#demo">Simulate a price drop</a>` : ""}</div>`;
   document.querySelectorAll<HTMLButtonElement>("[data-offer-open]").forEach((b) => (b.onclick = () =>
-    d.act("Opening the auction", () => d.explain(d.errors.engine, async () =>
-      submitAssembled(await build(NL.ENGINE, "open", { shield: b.dataset.offerOpen }))))));
+    d.act("Starting the auction", () => start(OPEN.get(b.dataset.offerOpen!)!))));
+  paintLive();
   document.querySelectorAll<HTMLButtonElement>("[data-offer]").forEach((b) => (b.onclick = () =>
     d.act("Rescuing the loan", () => rescueNow(OPEN.get(b.dataset.offer!)!, s.maxFee))));
 }
@@ -177,6 +220,7 @@ function paintPledgeCost() {
 
 export function setupRescuer(deps: Deps) {
   d = deps;
+  setInterval(paintLive, 1000);
   $("p-amount").oninput = $("p-fee").oninput = paintPledgeCost;
   paintPledgeCost();
   $("v-in").onclick = () => d.act("Locking your USDC in the Vault", async () => {
