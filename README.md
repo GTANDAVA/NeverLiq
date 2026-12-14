@@ -16,6 +16,7 @@ stellar contract build
 - `contracts/vault`: Rescue Vault: pooled USDC that always bids, earns the rescue fees.
 - `contracts/pledge`: Rescue Pledges: a backer's USDC locked in a [Trustless Work](https://www.trustlesswork.com) escrow, released only to rescue a loan.
 - `contracts/price-adapter`: SEP-40 adapter over Reflector (see Prices below).
+- `contracts/price-drop`: the public price drop of the testnet demo, no admin: anyone can show XLM 24 % lower for 10 minutes (`bash scripts/deploy-price-drop.sh`, `... undo`).
 - `contracts/price-feed`: hand-set SEP-40 price feed (offline demo, `ORACLE=demo`; also the NVDA feed of the price robot).
 - `contracts/tap`: testnet taps, once per address, no admin: 20,000 test CETES to open a loan on pool B, 1,000 test USDC to rescue one (`bash scripts/deploy-tap.sh CETES`, `... USDC`).
 - `robots/guardian.mjs`: the guardian, which rescues loans without a click (see below).
@@ -77,6 +78,7 @@ cd web && npm install && npx vite --port 5179     # http://localhost:5179
 node e2e/flow.mjs                                 # automated end-to-end run, virtual passkey
 OLD=C… NEW=C… node e2e/engine-update.mjs           # moves a Shield from an earlier engine to the current one
 node e2e/loan.mjs varial                          # borrows and repays on the 3 pools; also: passkey
+node e2e/jury.mjs                                 # a visitor alone on the built site: sleep test, then two rescues
 node e2e/pools.mjs                                # opens a real loan on pool B (CETES) and pool C (EquitX xBTC)
 ```
 
@@ -90,7 +92,8 @@ One page at a time from a side menu (a menu button on phones), night or day mode
 4. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 5. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized only after 30 days) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
 6. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
-7. **Demo controls** (local dev server only): an on-chain −24 % shock on XLM (pool A), CETES (pool B) or XLM as seen by pool C, and its reset.
+7. **Simulate a price drop** (anyone, nothing to sign): on *My loan* (pool A), the *Sleep test* drops XLM by 24 % and a guardian running in the page, with the same rules as `robots/guardian.mjs`, gets the loan rescued in about a minute (keep the page open). On *Become a rescuer*, it makes a loan to rescue appear: if no loan would be at risk, the page opens one from a throwaway testnet account.
+8. **Demo controls** (local dev server only): an on-chain −24 % shock on XLM (pool A), CETES (pool B) or XLM as seen by pool C, and its reset.
 
 Each health is shown on a gauge: liquidation at 1.00, rescue from 1.10, target 1.25.
 
@@ -154,6 +157,9 @@ EquitX asks by symbol (`XLM`, `BTC`): `set_alias` maps a symbol to a token, so p
 the same Reflector prices (BTC from the CEX/DEX feed).
 For the demo, the admin can apply a public shock (for example −24 %) on top of the live price
 (`set_shock`, visible on-chain and in the app header).
+On testnet, the XLM price of pools A and B passes through `contracts/price-drop`: it returns Reflector's live price, and
+24 % less for 10 minutes after anyone calls `drop`. Nobody can prolong or deepen a running drop. The app header shows it
+with the time left. This is for the demo only: a real deployment reads Reflector directly.
 
 ## Stock pools (coming soon): the price robot
 

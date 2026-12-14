@@ -12,6 +12,7 @@ import { setStoryRates, setupDiscover } from "./discover";
 import { proofs } from "./proofs";
 import { pledgeFee, type Pledge } from "./pledges";
 import { account, call, isVarial, leaveVarial, readyForTokens, renderRescuer, setupRescuer, switchWallet, useVarial, walletChoice, walletName, wireChoice } from "./rescuer";
+import { DROP, diary, dropLeft, minutes, neighbour, sleepTest } from "./trial";
 import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
@@ -239,12 +240,14 @@ async function loadState() {
     const mine = owner === account();
     list.push({ id: localStorage.getItem(k)!, pool, mine, label: mine ? "Your loan" : "Loan from this browser" });
   }
+  const near = neighbour();
+  if (near) list.push({ id: near, pool: "A", label: "Neighbour's loan" });
   list.push(
     { id: NL.SHIELD_A, pool: "A", label: "Demo loan" },
     { id: NL.SHIELD_B, pool: "B", label: "Demo loan" },
     { id: NL.SHIELD_C, pool: "C", label: "Demo loan" },
   );
-  const [loans, settings, limits, pledges, vault, nvda, yields, protocolFee, treasury] = await Promise.all([
+  const [loans, settings, limits, pledges, vault, nvda, yields, protocolFee, treasury, drop] = await Promise.all([
     Promise.all(list.map(loadLoan)),
     read(NL.ENGINE, "settings").catch(() => undefined),
     read(NL.VAULT, "limits").catch(() => undefined),
@@ -260,9 +263,11 @@ async function loadState() {
     loadYields(),
     read(NL.ENGINE, "protocol_fee").then(BigInt).catch(() => 25_000n),
     Promise.all([balance(NL.XLM, NL.TREASURY), balance(NL.CETES, NL.TREASURY)]),
+    dropLeft().catch(() => 0),
   ]);
   return {
     protocolFee, // NeverLiq's own fee, on top of the rescuer's (7 decimals)
+    drop, // seconds left of the price drop a visitor started, 0 if none
     treasury: { xlm: treasury[0], cetes: treasury[1] },
     loans,
     pledges,
@@ -345,13 +350,14 @@ async function renderPrices() {
   const parts = await Promise.all(
     ASSETS.map(async (a) => {
       try {
-        const [p, shock] = await Promise.all([
+        const [p, shock, left] = await Promise.all([
           read(NL.ORACLE_ID, "lastprice", { asset: { tag: "Stellar", values: [a.id] } }),
           read<number>(NL.ORACLE_ID, "shock", { asset: a.id }).catch(() => 0),
+          a.name === "XLM" ? dropLeft().catch(() => 0) : 0,
         ]);
         const age = Math.round(Date.now() / 1000 - Number(p.timestamp));
-        const s = Number(shock) > 0 ? ` −${Number(shock) / 100}%` : "";
-        return `<span class="price${s ? " shock" : ""}" title="Reflector ${a.note ?? a.name}, ${age}s old${s ? ", demo shock on top" : ""}">${a.name} <b>$${fmt(p.price, 4)}</b>${s}</span>`;
+        const s = left ? ` −24% · ${minutes(left)}` : Number(shock) > 0 ? ` −${Number(shock) / 100}%` : "";
+        return `<span class="price${s ? " shock" : ""}" title="Reflector ${a.note ?? a.name}, ${age}s old${left ? `, with the price drop a visitor started: the live price is back in ${minutes(left)}` : s ? ", demo shock on top" : ""}">${a.name} <b>$${fmt(p.price, 4)}</b>${s}</span>`;
       } catch {
         return `<span class="price">${a.name} n/a</span>`;
       }
@@ -700,7 +706,9 @@ async function renderLoan(s: State) {
       <div class="stat"><small>If liquidated</small><b class="s-danger">−${liq}</b></div>
       <div class="stat"><small>If rescued</small><b class="s-safe">≤ ${pct(s.maxFee, 0)}, all included</b></div>
     </div>
-    <div class="actions">${actions}</div>`;
+    <div class="actions">${actions}</div>
+    <div id="trial" class="trial"></div>`;
+  if (l && h && debtUsd > 0) renderTrial(l, s);
   for (const [id, v] of Object.entries(typed)) {
     const input = document.getElementById(id) as HTMLInputElement | null;
     if (v !== undefined && input) input.value = v;
@@ -758,6 +766,28 @@ async function renderLoan(s: State) {
       if (usdc <= 0n) throw new Error("already at or under health 1.40");
       await borrowUsdc(usdc);
     });
+}
+
+/** "Sleep test": the visitor drops the price, then watches the guardian rescue their loan. Pool A only (XLM → USDC). */
+function renderTrial(l: Loan, s: State) {
+  const el = document.getElementById("trial");
+  if (!el) return;
+  if (l.pool !== "A") return void (el.innerHTML = `<p class="muted">Want to see a rescue? The price drop test is on <a href="#loan/A">XLM → USDC</a>.</p>`);
+  if (l.oldEngine) return;
+  const d = diary.get(l.id);
+  const hf = Number(l.h!.hf) / ONE, low = hf * (s.drop ? 1 : DROP);
+  let next: string;
+  if (d?.on) next = `<p class="now"><span class="live">Guardian</span> ${d.now}</p>`;
+  else if (s.drop && low >= s.trigger) next = `<p class="muted">A price drop is running, the live price is back in ${minutes(s.drop)}. You can start a new one then.</p>`;
+  else if (low >= s.trigger) next = `<p class="muted">XLM −24 % would leave you at health ${low.toFixed(2)}: no rescue needed. Borrow to health 1.40 first to see one.</p>`;
+  else if (low <= 1.01) next = `<p class="muted">XLM −24 % would bring you to health ${low.toFixed(2)}, too low to rescue. Repay or deposit first, up to health 1.40.</p>`;
+  else next = `<div class="row"><button class="btn danger" id="sleep">Simulate a price drop</button><span class="muted">XLM −24 % for 10 minutes, on testnet. Nothing to sign.</span></div>`;
+  el.innerHTML = `<h3>Sleep test</h3>
+    ${d ? `<ol>${d.lines.map((x) => `<li><time>${x.at.toTimeString().slice(0, 8)}</time><span>${x.text}${x.tx ? ` <a href="https://stellar.expert/explorer/testnet/tx/${x.tx}" target="_blank" rel="noopener">transaction ↗</a>` : ""}</span></li>`).join("")}</ol>` : `<p>Drop the price, keep this page open and touch nothing. The guardian finds a rescuer for your loan in about a minute.</p>`}
+    ${next}`;
+  const b = document.getElementById("sleep");
+  if (b) b.onclick = () => act("Dropping the XLM price", () =>
+    sleepTest(l, s, openPledges, () => renderTrial(last?.loans.find((x) => x.id === l.id) ?? l, last ?? s), () => void refresh()));
 }
 
 /** Passkey errors in plain words, with the way out. */
@@ -1049,7 +1079,7 @@ async function refresh() {
 
 $("links").innerHTML = `Pools ${link(NL.POOL_A, "A")} · ${link(NL.POOL_B, "B")} · ${link(NL.XBTC, "C (xBTC)")} · Engine ${link(NL.ENGINE)}`;
 setupRescuer({
-  act, explain, link, pair, pools: POOLS, local: isLocal,
+  act, explain, link, pair, pools: POOLS,
   errors: { engine: ENGINE_ERRORS, vault: VAULT_ERRORS, pledge: PLEDGE_ERRORS },
   passkey: () => wallet,
   leavePasskey,

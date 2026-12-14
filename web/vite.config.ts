@@ -89,6 +89,7 @@ function demoShock(): Plugin {
 export default defineConfig({
   define: { __NL__: JSON.stringify(env) },
   plugins: [demoShock()],
+  server: { fs: { allow: [".", "../robots"] } }, // the page's guardian shares robots/decide.mjs
   build: { target: "es2022" },
   optimizeDeps: { esbuildOptions: { target: "es2022" } },
 });

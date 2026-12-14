@@ -335,6 +335,9 @@ td.cost small { font-weight: 400; white-space: normal; }
 .lock .narrow input { width: 3.4rem; }
 .mine { color: var(--muted); } .mine:empty { display: none; } .mine b { color: var(--ink); }
 .compare .panel { justify-content: flex-start; }
+.trial:empty { display: none; } .trial { border-top: 1px solid var(--line); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; } .trial p { margin: 0; }
+.trial ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .trial li { display: flex; gap: 12px; } .trial time { font: 500 12.5px/1.7 var(--mono); color: var(--muted); flex: none; }
+.trial .now { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-variant-numeric: tabular-nums; }
 .path { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 12px; padding: 0; color: var(--muted); font-size: 13.5px; }
 .path li { display: flex; align-items: center; gap: 8px; } .path li.now { color: var(--ink); font-weight: 600; }
 .path span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 700 11px var(--mono); }

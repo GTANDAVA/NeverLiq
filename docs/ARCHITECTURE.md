@@ -251,3 +251,12 @@ rescue happening before the liquidation.
   - Network fee: half more than simulated, because the auction fee moves between simulation and ledger
     (one rescue had failed with "insufficient refundable fee").
   - USDC tap: [CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO](https://stellar.expert/explorer/testnet/contract/CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO)
+- **Block 11 done**: a visitor alone can see a rescue (14 Dec 2026).
+  - `contracts/price-drop` (5 tests, no admin) sits between Reflector and the adapter for XLM on pools A and B:
+    `drop` is open to anyone, −24 % for 10 minutes, then the live price comes back by itself. Pool C is not affected.
+  - `web/src/trial.ts`: the drop, the guardian in the page (rules shared with `robots/decide.mjs`) and a
+    neighbour's loan when no loan is at risk. The browser's throwaway fee payer pays; the visitor signs nothing.
+  - Limits: pool A only; the page must stay open; one drop at a time for everybody; each rescue by the guardian
+    uses a demo pledge or the Vault's USDC.
+  - Tested on the built site with no key of ours: `web/e2e/jury.mjs`.
+  - Price drop: [CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD](https://stellar.expert/explorer/testnet/contract/CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD)

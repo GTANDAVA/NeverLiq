@@ -2,6 +2,7 @@
 import { NL, ONE, build, ensureFeePayer, fmt, read, server, submitAssembled } from "./chain";
 import { acceptTokens, connectVarial, varialCall } from "./varial";
 import { escrowCost, openPledge } from "./pledges";
+import { loanToRescue } from "./trial";
 import type { Loan, State } from "./main";
 
 type Deps = {
@@ -16,7 +17,6 @@ type Deps = {
   link: (id: string, label?: string) => string;
   pair: (a: string, b: string) => string;
   pools: Record<"A" | "B" | "C", { coll: string; debt: string }>;
-  local: boolean;
 };
 let d: Deps;
 
@@ -189,7 +189,10 @@ function renderOffers(s: State) {
       }).join("")
     : unread
     ? `<div class="empty"><b>Reading the loans…</b><span class="muted">${unread} of ${s.loans.length} not read yet. The page tries again every 10 seconds.</span></div>`
-    : `<div class="empty"><b>Every loan is safe</b><span class="muted">An offer appears here as soon as a loan goes under health ${s.trigger.toFixed(2)}.</span>${d.local ? `<a class="btn" href="#demo">Simulate a price drop</a>` : ""}</div>`;
+    : `<div class="empty"><b>Every loan is safe</b><span class="muted">An offer appears here as soon as a loan goes under health ${s.trigger.toFixed(2)}.</span>
+      <button class="btn danger" id="drop">Simulate a price drop</button><span class="muted">XLM −24 % for 10 minutes, on testnet. A loan to rescue appears in under a minute.</span></div>`;
+  const drop = document.getElementById("drop");
+  if (drop) drop.onclick = () => d.act("Preparing a loan at risk", () => loanToRescue(s));
   document.querySelectorAll<HTMLButtonElement>("[data-offer-open]").forEach((b) => (b.onclick = () =>
     d.act("Starting the auction", () => start(OPEN.get(b.dataset.offerOpen!)!))));
   paintLive();
