@@ -246,7 +246,8 @@ rescue happening before the liquidation.
   - `robots/guardian.mjs`: opens auctions, uses pledges, then the Vault; 10 tests of its rules.
   - Page "Become a rescuer": passkey wallet or Varial (ex-Freighter); direct rescue (`approve` then `accept`), Vault deposit,
     Trustless Work pledge opened from the browser. Tested live with both wallets (Varial's extension
-    simulated, real signatures and transactions): `web/e2e/rescuer.mjs`.
+    simulated, real signatures and transactions): `web/e2e/rescuer.mjs`. "My loan" offers the same two
+    wallets on the 3 pools: `web/e2e/loan.mjs`.
   - Network fee: half more than simulated, because the auction fee moves between simulation and ledger
     (one rescue had failed with "insufficient refundable fee").
   - USDC tap: [CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO](https://stellar.expert/explorer/testnet/contract/CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO)

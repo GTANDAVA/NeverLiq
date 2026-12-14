@@ -11,7 +11,7 @@ import {
 import { setStoryRates, setupDiscover } from "./discover";
 import { proofs } from "./proofs";
 import { pledgeFee, type Pledge } from "./pledges";
-import { leaveVarial, renderRescuer, setupRescuer, useVarial, varialAccount } from "./rescuer";
+import { account, call, isVarial, leaveVarial, readyForTokens, renderRescuer, setupRescuer, switchWallet, useVarial, walletChoice, walletName, wireChoice } from "./rescuer";
 import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
@@ -39,7 +39,7 @@ const link = (id: string, label = short(id)) =>
   `<a class="mono" href="${explorer(id)}" target="_blank" rel="noopener">${label}</a>`;
 const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
 
-let wallet: string | undefined;
+let wallet: string | undefined; // the passkey wallet; `account()` is the wallet in use, passkey or Varial
 let busy = false;
 
 function toast(msg: string, err = false) {
@@ -232,11 +232,11 @@ const apr = (x: number | undefined, d = 2) => (x === undefined ? "—" : `${(x *
 /** Everything the pages show, read once per refresh. */
 async function loadState() {
   const list: Omit<Loan, "auction">[] = [];
-  // Every Shield created in this browser, even before the passkey reconnects.
+  // Every Shield created in this browser, even before the wallet reconnects.
   for (const k of Object.keys(localStorage).filter((k) => k.startsWith("neverliq:shield:"))) {
     const [, , owner, p = "A"] = k.split(":");
     const pool = (p === "B" || p === "C" ? p : "A") as "A" | "B" | "C";
-    const mine = wallet !== undefined && owner === wallet;
+    const mine = owner === account();
     list.push({ id: localStorage.getItem(k)!, pool, mine, label: mine ? "Your loan" : "Loan from this browser" });
   }
   list.push(
@@ -382,45 +382,41 @@ async function recallWallet() {
 
 function renderWalletBar() {
   const el = $("walletbar");
-  const varial = varialAccount();
-  // Varial rescues; borrowing needs the passkey wallet. So both can be connected.
-  const varialPart = varial
-    ? `<a class="wallet" id="varial-on" href="${explorer(varial)}" target="_blank" rel="noopener" title="Varial (ex-Freighter), your rescuer's wallet, on stellar.expert"><span class="dot v"></span>${short(varial)}</a>
-       <button class="round" id="varial-out" title="Disconnect Varial" aria-label="Disconnect Varial"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>`
-    : wallet ? "" : `<button class="wallet plain" id="varial-in" title="Varial (ex-Freighter), the Stellar browser extension: to rescue loans">Connect Varial</button>`;
-  const wireVarial = () => {
-    document.getElementById("varial-in")?.addEventListener("click", () => void act("Connecting Varial", async () => {
-      await useVarial();
-      location.hash = "rescuer"; // what this wallet is for
-    }));
-    document.getElementById("varial-out")?.addEventListener("click", () => {
-      leaveVarial();
-      refresh();
-    });
-  };
-  if (!wallet) {
+  const me = account();
+  if (!me) {
     // "Reconnect" only when this browser knows a wallet: a button that cannot work only gets people stuck.
     const saved = localStorage.getItem(KEY_ID);
     const title = "A Stellar smart wallet unlocked by Face ID, fingerprint or PIN";
-    el.innerHTML = varialPart + (saved
+    el.innerHTML = `<button class="wallet plain" id="varial-in" title="Varial (ex-Freighter), the Stellar browser extension">Connect Varial</button>` + (saved
       ? `<button class="wallet" id="create" title="${title}">New wallet</button>
          <button class="wallet cta" id="connect" title="Use the passkey wallet you created here">Reconnect</button>`
       : `<button class="wallet cta" id="create" title="${title}">Create passkey wallet</button>`);
-    wireVarial();
-    $("create").onclick = () => act("Creating your passkey wallet", () => createWallet(location.hash === "#rescuer" ? "rescuer" : "loan"));
+    $("varial-in").onclick = () => act("Connecting Varial", async () => {
+      const then = nextPage();
+      await useVarial();
+      location.hash = then;
+    });
+    $("create").onclick = () => act("Creating your passkey wallet", () => createWallet());
     if (saved) $("connect").onclick = () => act("Connecting", connect);
     return;
   }
-  el.innerHTML = varialPart + `
-    <a class="wallet" href="${explorer(wallet)}" target="_blank" rel="noopener" title="Your passkey wallet on stellar.expert"><span class="dot"></span>${short(wallet)}</a>
+  el.innerHTML = `
+    <a class="wallet" href="${explorer(me)}" target="_blank" rel="noopener" title="${walletName()}, on stellar.expert"><span class="dot${isVarial() ? " v" : ""}"></span>${short(me)}</a>
     <button class="round" id="logout" title="Disconnect" aria-label="Disconnect"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>`;
-  wireVarial();
   $("logout").onclick = () => {
-    kit.disconnect();
-    wallet = undefined;
+    leaveVarial();
+    leavePasskey();
     refresh();
   };
 }
+
+function leavePasskey() {
+  if (wallet) kit.disconnect();
+  wallet = undefined;
+}
+
+/** Once the wallet is there: stay on the page that needs it, else go to "My loan". */
+const nextPage = () => (/^#(rescuer|loan)/.test(location.hash) ? location.hash.slice(1) : "loan");
 
 // ---------------------------------------------------------------- overview
 
@@ -583,7 +579,7 @@ function poolPanel(s: State, p: LoanPool = loanPool()) {
 function loanSteps(done: number, p: LoanPool) {
   const c = LOAN[p];
   const steps = [
-    ["Wallet", "Create passkey wallet, top right: Face ID, fingerprint or PIN."],
+    ["Wallet", "Passkey (Face ID, fingerprint or PIN) or Varial (ex-Freighter)."],
     ["Test funds", `${c.fund}, free, to use as collateral.`],
     ["Shield", `Create my Shield: your own position on ${c.title}, watched by NeverLiq.`],
     [p === "C" ? "Open the loan" : "Deposit & borrow", p === "C" ? "Deposit XLM and mint xBTC in one step (health 1.40)." : `Deposit ${c.coll}, then borrow USDC (or Borrow to health 1.40).`],
@@ -619,44 +615,39 @@ async function renderLoan(s: State) {
   loanHead(p);
   const wEl = $("wallet");
   const el = $("loan");
-  if (!wallet) {
+  const me = account();
+  if (!me) {
     loanSteps(0, p);
-    wEl.innerHTML = `
-      <div class="empty">
-        <b>No seed phrase, no extension</b>
-        <span class="muted">Your wallet is a Stellar smart contract unlocked by your device's passkey (Face ID, fingerprint, PIN).</span>
-        <span class="muted">It takes a few seconds, on testnet, for free.</span>
-        <button class="btn primary" id="create2">Create passkey wallet</button>
-      </div>`;
-    $("create2").onclick = () => $("create").click();
+    walletChoice(wEl);
     el.innerHTML = poolPanel(s, p);
     el.hidden = false;
     return;
   }
   el.hidden = false;
   const [xlm, usdc, cetes, xbtc] = await Promise.all([
-    balance(NL.XLM, wallet),
-    balance(NL.USDC, wallet),
-    balance(NL.CETES, wallet),
-    balance(NL.XBTC, wallet),
+    balance(NL.XLM, me),
+    balance(NL.USDC, me),
+    balance(NL.CETES, me),
+    balance(NL.XBTC, me),
   ]);
-  if (draw !== loanDraw) return;
+  if (draw !== loanDraw || account() !== me) return;
   const collBal = p === "B" ? cetes : xlm;
   wEl.innerHTML = `
-    <h3>Passkey wallet <span class="tag">smart wallet</span></h3>
+    <h3>${walletName()} <span class="tag">borrower</span></h3>
     <div class="grid">
-      <div class="stat"><small>Address</small><b>${link(wallet)}</b></div>
+      <div class="stat"><small>Address</small><b>${link(me)}</b></div>
       <div class="stat"><small>XLM</small><b>${fmt(xlm)}</b></div>
       ${p === "B" ? `<div class="stat"><small>CETES</small><b>${fmt(cetes)}</b></div>` : ""}
       <div class="stat"><small>${p === "C" ? "xBTC" : "USDC"}</small><b>${p === "C" ? fmt(xbtc, 6) : fmt(usdc)}</b></div>
-      <div class="stat"><small>Test funds</small><b><button class="btn" id="fund">${c.fund}</button></b></div>
-    </div>`;
+    </div>
+    <div class="row"><button class="btn" id="fund">${c.fund}</button>${switchWallet()}</div>`;
+  wireChoice(wEl);
   $("fund").onclick = () =>
     p === "B"
-      ? act("Sending 20,000 test CETES", () => dripCetes(wallet!))
-      : act("Sending 5,000 test XLM", () => fundWallet(wallet!, 5000));
+      ? act("Sending 20,000 test CETES", async () => { await readyForTokens(); await dripCetes(me); })
+      : act("Sending 5,000 test XLM", () => fundWallet(me, 5000));
 
-  const shield = localStorage.getItem(shieldKey(wallet, p));
+  const shield = localStorage.getItem(shieldKey(me, p));
   if (!shield) {
     loanSteps(collBal > 0n ? 2 : 1, p);
     el.innerHTML = `
@@ -668,8 +659,8 @@ async function renderLoan(s: State) {
       <div><button class="btn primary" id="mkshield">Create my Shield on ${c.title}</button></div>`;
     $("mkshield").onclick = () =>
       act("Creating your Shield", async () => {
-        const id = await deployShield(wallet!, p);
-        localStorage.setItem(shieldKey(wallet!, p), id);
+        const id = await deployShield(me, p);
+        localStorage.setItem(shieldKey(me, p), id);
       });
     return;
   }
@@ -716,7 +707,7 @@ async function renderLoan(s: State) {
   }
   if (focused && typed[focused] !== undefined) document.getElementById(focused)?.focus();
   const up = document.getElementById("upengine");
-  if (up) up.onclick = () => act("Updating your protection", () => walletCall(shield, "set_engine", { engine: NL.ENGINE }));
+  if (up) up.onclick = () => act("Updating your protection", () => call(shield, "set_engine", { engine: NL.ENGINE }));
   const amount = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value) * ONE));
 
   if (p === "C") {
@@ -734,25 +725,29 @@ async function renderLoan(s: State) {
           const xlmIn = amount("dep");
           const debt = await xbtcFor140(xlmIn);
           if (debt <= 0n) throw new Error("deposit more XLM");
-          await walletCall(shield, "open", { collateral: xlmIn, debt });
+          await call(shield, "open", { collateral: xlmIn, debt });
         });
       return;
     }
-    $("bdep").onclick = () => act("Depositing XLM", () => walletCall(shield, "add_collateral", { amount: amount("dep") }));
-    $("bbor").onclick = () => act("Minting xBTC", () => walletCall(shield, "borrow", { amount: amount("bor") }));
-    $("brep").onclick = () => act("Repaying xBTC", () => walletCall(shield, "repay", { amount: amount("rep") }));
+    $("bdep").onclick = () => act("Depositing XLM", () => call(shield, "add_collateral", { amount: amount("dep") }));
+    $("bbor").onclick = () => act("Minting xBTC", () => call(shield, "borrow", { amount: amount("bor") }));
+    $("brep").onclick = () => act("Repaying xBTC", () => call(shield, "repay", { amount: amount("rep") }));
     $("b140").onclick = () =>
       act("Borrowing to health 1.40", async () => {
         const more = await xbtcFor140(0n);
         if (more <= 0n) throw new Error("already at or under health 1.40");
-        await walletCall(shield, "borrow", { amount: more });
+        await call(shield, "borrow", { amount: more });
       });
     return;
   }
+  const borrowUsdc = async (amount: bigint) => {
+    await readyForTokens(); // Varial must accept USDC before receiving it
+    return call(shield, "borrow", { amount });
+  };
   $("bdep").onclick = () =>
-    act(`Depositing ${c.coll}`, () => walletCall(shield, "deposit_collateral", { amount: amount("dep") }));
-  $("bbor").onclick = () => act("Borrowing USDC", () => walletCall(shield, "borrow", { amount: amount("bor") }));
-  $("brep").onclick = () => act("Repaying", () => walletCall(shield, "repay", { amount: amount("rep") }));
+    act(`Depositing ${c.coll}`, () => call(shield, "deposit_collateral", { amount: amount("dep") }));
+  $("bbor").onclick = () => act("Borrowing USDC", () => borrowUsdc(amount("bor")));
+  $("brep").onclick = () => act("Repaying", () => call(shield, "repay", { amount: amount("rep") }));
   $("b140").onclick = () =>
     act("Borrowing to health 1.40", async () => {
       const cur = await health(shield);
@@ -761,7 +756,7 @@ async function renderLoan(s: State) {
       const extraLiab = Number(cur.collateral) / 1.4 - Number(cur.liability);
       const usdc = BigInt(Math.floor(extraLiab * lf * 0.999));
       if (usdc <= 0n) throw new Error("already at or under health 1.40");
-      await walletCall(shield, "borrow", { amount: usdc });
+      await borrowUsdc(usdc);
     });
 }
 
@@ -799,7 +794,8 @@ async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promis
   }
 }
 
-async function createWallet(then = "loan") {
+async function createWallet() {
+  const then = nextPage();
   await ensureFeePayer();
   // No authenticatorAttachment: the browser and its user choose where the passkey is kept (this device, a
   // password manager, a phone, a security key).
@@ -816,6 +812,7 @@ async function createWallet(then = "loan") {
   kit.keyId = created.keyIdBase64;
   localStorage.setItem(KEY_ID, created.keyIdBase64);
   wallet = created.contractId;
+  leaveVarial();
   // Fresh wallets get test XLM right away, so the demo flows.
   await fundWallet(wallet, 5000);
   location.hash = then;
@@ -828,6 +825,7 @@ async function connect() {
   const c = await passkey("find", () => kit.connectWallet(saved && isKnown(saved) ? { keyId: saved } : {}));
   localStorage.setItem(KEY_ID, c.keyIdBase64);
   wallet = c.contractId;
+  leaveVarial();
 }
 
 /** Build a call, sign the wallet's authorization with the passkey, submit. */
@@ -1054,8 +1052,9 @@ setupRescuer({
   act, explain, link, pair, pools: POOLS, local: isLocal,
   errors: { engine: ENGINE_ERRORS, vault: VAULT_ERRORS, pledge: PLEDGE_ERRORS },
   passkey: () => wallet,
+  leavePasskey,
   passkeyCall: walletCall,
-  openPasskey: () => (localStorage.getItem(KEY_ID) ? connect() : createWallet("rescuer")),
+  openPasskey: () => (localStorage.getItem(KEY_ID) ? connect() : createWallet()),
 });
 setupShell();
 setupDemo();

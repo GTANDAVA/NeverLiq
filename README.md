@@ -70,12 +70,13 @@ The app computes the penalty, the maximum loan and the borrow rate live from
 these contracts. What is simulated: tokens are test tokens, and the demo lender supplies 200,000 USDC
 to each Blend pool and borrows 158,000 back, so the pool sits near its 80 % target usage.
 
-## Web app (passkey wallet)
+## Web app (passkey wallet or Varial)
 
 ```
 cd web && npm install && npx vite --port 5179     # http://localhost:5179
 node e2e/flow.mjs                                 # automated end-to-end run, virtual passkey
 OLD=C… NEW=C… node e2e/engine-update.mjs           # moves a Shield from an earlier engine to the current one
+node e2e/loan.mjs varial                          # borrows and repays on the 3 pools; also: passkey
 node e2e/pools.mjs                                # opens a real loan on pool B (CETES) and pool C (EquitX xBTC)
 ```
 
@@ -83,9 +84,9 @@ One page at a time from a side menu (a menu button on phones), night or day mode
 
 0. **Discover**: one night in the life of a loan (a fictional borrower, live rates), an auction to play, and real rescues with their transactions.
    **Overview**: live figures (loans protected, at risk, USDC ready, fee cap), and for each market the liquidation penalty next to the rescue fee, with its live borrow APY (Blend's rate compounded daily; read from the pool: utilization, rate curve, rate modifier, backstop share). The rescue fee shown (~2.25 %, all included) is a target, not a guarantee: it is the fee at which the Rescue Vault steps in on USDC loans (pools A and B), 2 %, plus NeverLiq's 0.25 %; it is lower when a pledge or an outside rescuer is faster. The Vault holds no xBTC, so on EquitX the fee depends on xBTC holders. The total is always capped at 5 %.
-1. **Passkey wallet**: a Stellar smart wallet ([Passkey Kit](https://github.com/stellar/passkey-kit)) unlocked by Face ID, fingerprint or PIN. No seed phrase, no extension.
-2. **Shield**: the user picks a pool (Blend A: XLM → USDC, Blend B: CETES → USDC, EquitX: XLM → xBTC) and the app deploys their own Shield on it, with test funds (XLM, or CETES from the tap). Deposit, borrow and repay are signed with the passkey; on EquitX one step deposits XLM and mints xBTC to health 1.40. A 4-step tracker shows what is done, and a pool panel shows its contract, rates, usage and how much can be borrowed.
-3. **Become a rescuer**: the rescuer's side, with the passkey wallet or [Varial (ex-Freighter)](https://varialwallet.com). *Rescue now*: what you pay, receive and earn, live, then *Start the auction* (first signature: allow the payment), watch your reward grow live, then *Rescue* (second signature). *Lock USDC and sleep*: deposit in the Vault, or open your own Trustless Work pledge at the reward you choose, and take either back at any time. 1,000 test USDC from a tap.
+1. **Wallet**, the same choice to borrow and to rescue: a passkey wallet (a Stellar smart wallet, [Passkey Kit](https://github.com/stellar/passkey-kit), unlocked by Face ID, fingerprint or PIN: no seed phrase, no extension) or [Varial (ex-Freighter)](https://varialwallet.com), the Stellar browser extension.
+2. **Shield**: the user picks a pool (Blend A: XLM → USDC, Blend B: CETES → USDC, EquitX: XLM → xBTC) and the app deploys their own Shield on it, with test funds (XLM, or CETES from the tap). Deposit, borrow and repay are signed with the wallet; on EquitX one step deposits XLM and mints xBTC to health 1.40. A 4-step tracker shows what is done, and a pool panel shows its contract, rates, usage and how much can be borrowed.
+3. **Become a rescuer**: the rescuer's side, with the same wallet. *Rescue now*: what you pay, receive and earn, live, then *Start the auction* (first signature: allow the payment), watch your reward grow live, then *Rescue* (second signature). *Lock USDC and sleep*: deposit in the Vault, or open your own Trustless Work pledge at the reward you choose, and take either back at any time. 1,000 test USDC from a tap.
 4. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 5. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized only after 30 days) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
 6. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
@@ -116,7 +117,7 @@ a 500 USDC pledge used for 55.95 USDC at 0.55 % earned $0.31 and paid $1.50. So 
 pledges, and the app and the guardian skip a pledge that would lose money. The contract itself only
 checks the backer's minimum fee: enforcing this on-chain is a next step.
 
-Fees: a small testnet fee-payer account (friendbot) pays the network fee and submits; the passkey only signs the wallet's authorization. In production this is a relayer's job.
+Fees: a small testnet fee-payer account (friendbot) pays the network fee and submits; the passkey only signs the wallet's authorization (Varial pays its own fees). In production this is a relayer's job.
 
 ## The guardian: rescues without a click
 

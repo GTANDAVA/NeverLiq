@@ -8,8 +8,9 @@ type Deps = {
   act: (label: string, fn: () => Promise<unknown>) => Promise<void>;
   explain: <T>(codes: Record<number, string>, fn: () => Promise<T>) => Promise<T>;
   errors: { engine: Record<number, string>; vault: Record<number, string>; pledge: Record<number, string> };
-  /** The passkey wallet of the top bar, if connected. */
+  /** The passkey wallet, if connected. */
   passkey: () => string | undefined;
+  leavePasskey: () => void;
   passkeyCall: (id: string, fn: string, args: Record<string, unknown>) => Promise<unknown>;
   openPasskey: () => Promise<unknown>;
   link: (id: string, label?: string) => string;
@@ -24,23 +25,25 @@ const input = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElemen
 const pct = (v: bigint) => `${fmt(v * 100n)} %`;
 const VARIAL = "neverliq:varial";
 
-// ---------------------------------------------------------------- the rescuer's account
+// ---------------------------------------------------------------- the user's wallet, one for the whole site
 
 let varial: string | undefined = localStorage.getItem(VARIAL) ?? undefined;
-const account = () => varial ?? d.passkey();
+/** The wallet in use, on every page: Varial or the passkey wallet, one at a time. */
+export const account = () => varial ?? d.passkey();
 
-/** A call authorized by the rescuer: Varial or the passkey wallet. */
-const call = (id: string, fn: string, args: Record<string, unknown>) =>
+/** A call authorized by the user, with the wallet in use. */
+export const call = (id: string, fn: string, args: Record<string, unknown>) =>
   varial ? varialCall(varial, id, fn, args) : d.passkeyCall(id, fn, args);
 
 const balance = (token: string, id: string) => read(token, "balance", { id }).then(BigInt).catch(() => 0n);
 
-/** The Varial account in use, if any (also shown in the top bar). */
-export const varialAccount = () => varial;
+export const isVarial = () => varial !== undefined;
+export const walletName = () => (varial ? "Varial (ex-Freighter)" : "Passkey wallet");
 
 export async function useVarial() {
   varial = await connectVarial();
   localStorage.setItem(VARIAL, varial);
+  d.leavePasskey();
 }
 
 export function leaveVarial() {
@@ -48,10 +51,34 @@ export function leaveVarial() {
   localStorage.removeItem(VARIAL);
 }
 
+/** Varial accounts accept the test tokens once, before receiving them. The passkey wallet has nothing to do. */
+export const readyForTokens = async () => void (varial && (await acceptTokens(varial)));
+
+/** The same choice on "My loan" and "Become a rescuer". */
+export function walletChoice(el: HTMLElement) {
+  el.innerHTML = `<div class="empty"><b>Choose your wallet</b>
+    <span class="muted"><b>Passkey wallet</b>: nothing to install, Face ID, fingerprint or PIN.</span>
+    <span class="muted"><b>Varial (ex-Freighter)</b>: the Stellar browser extension.</span>
+    <div class="row"><button class="btn primary" data-use="passkey">Passkey wallet</button><button class="btn" data-use="varial">Varial (ex-Freighter)</button></div>
+    <span class="muted">Testnet only, free test money.</span></div>`;
+  wireChoice(el);
+}
+
+/** The button that changes wallet, on both pages. */
+export const switchWallet = () =>
+  varial
+    ? `<button class="btn" data-use="passkey">Use a passkey wallet instead</button>`
+    : `<button class="btn" data-use="varial">Use Varial (ex-Freighter) instead</button>`;
+
+export function wireChoice(el: HTMLElement) {
+  el.querySelectorAll<HTMLButtonElement>("[data-use]").forEach((b) => (b.onclick = () =>
+    b.dataset.use === "varial" ? d.act("Connecting Varial", useVarial) : d.act("Connecting your passkey wallet", d.openPasskey)));
+}
+
 async function getTestUsdc() {
   const me = account()!;
   await ensureFeePayer();
-  if (varial) await acceptTokens(varial);
+  await readyForTokens();
   await d.explain({ 1: "this wallet already received its test USDC" }, async () =>
     submitAssembled(await build(NL.USDC_TAP, "drip", { to: me })));
 }
@@ -89,7 +116,7 @@ async function start(l: Loan) {
 async function allowPayment(l: Loan, me: string) {
   const token = l.pool === "C" ? NL.XBTC : NL.USDC;
   const unit = d.pools[l.pool].debt;
-  if (varial) await acceptTokens(varial);
+  await readyForTokens();
   const q = await read(NL.ENGINE, "quote", { shield: l.id });
   const debt = BigInt(q.debt_repaid);
   const have = await balance(token, me);
@@ -173,19 +200,13 @@ function renderOffers(s: State) {
 async function renderAccount() {
   const me = account();
   const el = $("rescuer");
-  if (!me) {
-    el.innerHTML = `<div class="empty"><b>Choose your wallet</b><span class="muted">No sign-up. Testnet only, free test money.</span>
-      <div class="row"><button class="btn primary" id="r-passkey">Passkey wallet</button><button class="btn" id="r-varial" title="The Stellar browser extension">Varial (ex-Freighter)</button></div></div>`;
-    $("r-passkey").onclick = () => d.act("Connecting your passkey wallet", d.openPasskey);
-    $("r-varial").onclick = () => d.act("Connecting Varial", useVarial);
-    return;
-  }
+  if (!me) return walletChoice(el);
   const [usdc, xbtc, xlm, got] = await Promise.all([
     balance(NL.USDC, me), balance(NL.XBTC, me), balance(NL.XLM, me),
     read<boolean>(NL.USDC_TAP, "claimed", { to: me }).catch(() => true),
   ]);
   if (account() !== me) return;
-  el.innerHTML = `<h3>${varial ? "Varial (ex-Freighter)" : "Passkey wallet"} <span class="tag">rescuer</span></h3>
+  el.innerHTML = `<h3>${walletName()} <span class="tag">rescuer</span></h3>
     <div class="grid">
       <div class="stat"><small>Address</small><b>${d.link(me)}</b></div>
       <div class="stat"><small>USDC</small><b id="r-usdc">${fmt(usdc)}</b></div>
@@ -193,12 +214,9 @@ async function renderAccount() {
       ${xbtc > 0n ? `<div class="stat"><small>xBTC</small><b>${fmt(xbtc, 6)}</b></div>` : ""}
     </div>
     <div class="row">${got ? "" : `<button class="btn primary" id="r-tap">Get 1,000 test USDC</button>`}
-      <button class="btn" id="r-switch">${varial ? "Leave Varial" : "Use Varial (ex-Freighter) instead"}</button></div>`;
+      ${switchWallet()}</div>`;
   document.getElementById("r-tap")?.addEventListener("click", () => void d.act("Sending 1,000 test USDC", getTestUsdc));
-  $("r-switch").onclick = () =>
-    varial
-      ? d.act("Leaving Varial", async () => leaveVarial())
-      : d.act("Connecting Varial", useVarial);
+  wireChoice(el);
 }
 
 async function renderLocked(s: State) {
@@ -211,7 +229,7 @@ async function renderLocked(s: State) {
     : "";
   const out = document.getElementById("v-out");
   if (out) out.onclick = () => d.act("Taking your Vault share back", async () => {
-    if (varial) await acceptTokens(varial);
+    await readyForTokens();
     await d.explain(d.errors.vault, () => call(NL.VAULT, "withdraw", { to: me, shares }));
   });
   const mine = s.pledges.filter((p) => p.backer === me);

@@ -1,5 +1,5 @@
-// Varial (ex-Freighter): the browser extension many Stellar users already have. Used on "Become a rescuer" only;
-// the borrower's wallet stays the passkey smart wallet. Varial pays its own network fees.
+// Varial (ex-Freighter): the browser extension many Stellar users already have. It borrows and rescues,
+// like the passkey wallet. Varial pays its own network fees.
 import { getAddress, getNetworkDetails, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { Asset, BASE_FEE, Operation, TransactionBuilder, type contract } from "@stellar/stellar-sdk";
 import { NL, PASSPHRASE, build, prepare, send, server } from "./chain";
@@ -20,6 +20,7 @@ export async function connectVarial(): Promise<string> {
   const r = await requestAccess();
   fail(r.error);
   await onTestnet();
+  await tokensOf(r.address); // a brand new account starts with friendbot's test XLM
   return r.address;
 }
 
@@ -43,18 +44,23 @@ export async function varialCall(address: string, contractId: string, fn: string
   return signAndSend(await prepare(raw), address);
 }
 
-/**
- * A classic account must accept a token before it can hold it (a "trustline"). One signature for both test
- * tokens, only the first time. A new account is created by friendbot.
- */
-export async function acceptTokens(address: string) {
+/** The tokens a classic account holds. A new account is created by friendbot (10,000 test XLM). */
+async function tokensOf(address: string) {
   const url = `https://horizon-testnet.stellar.org/accounts/${address}`;
   let r = await fetch(url);
   if (r.status === 404) {
     if (!(await fetch(`https://friendbot.stellar.org/?addr=${address}`)).ok) throw new Error("friendbot could not create this testnet account");
     r = await fetch(url);
   }
-  const held = ((await r.json()).balances ?? []) as { asset_code?: string; asset_issuer?: string }[];
+  return ((await r.json()).balances ?? []) as { asset_code?: string; asset_issuer?: string }[];
+}
+
+/**
+ * A classic account must accept a token before it can hold it (a "trustline"). One signature for both test
+ * tokens, only the first time.
+ */
+export async function acceptTokens(address: string) {
+  const held = await tokensOf(address);
   const missing = ["USDC", "CETES"].filter((c) => !held.some((b) => b.asset_code === c && b.asset_issuer === NL.ADMIN));
   if (!missing.length) return;
   const tx = new TransactionBuilder(await server.getAccount(address), { fee: BASE_FEE, networkPassphrase: PASSPHRASE }).setTimeout(120);

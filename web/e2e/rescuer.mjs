@@ -79,7 +79,7 @@ try {
   assert.equal(await page.locator("#path").isVisible(), false);
   await page.click("#v-in"); // leads to the wallet choice, sends nothing
   assert.equal(await page.locator("#toast").isVisible(), false);
-  await step("Connect", mode === "varial" ? "#varial-in" : "#r-passkey");
+  await step("Connect", mode === "varial" ? '#rescuer [data-use="varial"]' : '#rescuer [data-use="passkey"]');
   assert.ok(await page.locator('[data-page="rescuer"]').isVisible(), "stays on the rescuer page");
   await step("Get test USDC", "#r-tap");
   assert.equal(await text("#r-usdc"), "1,000.00");
