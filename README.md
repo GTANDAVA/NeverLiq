@@ -132,4 +132,6 @@ Design and progress: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## How it was built
 
 By one person, from 9 December 2026 (first commit), with the help of an AI assistant (Claude Code) to write the code and the
-documentation. Third-party code: `vendor/blend` (MIT), `vendor/equitx` (Apache 2.0); the Trustless Work code is downloaded, not copied.
+documentation.
+
+NeverLiq's code is under the [MIT licence](LICENSE). Third-party code keeps its own: `vendor/blend` (MIT), `vendor/equitx` (Apache 2.0); the Trustless Work code is downloaded, not copied.
