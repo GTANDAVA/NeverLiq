@@ -18,11 +18,12 @@ import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy,
 // ---------------------------------------------------------------- setup
 
 const WALLET_WASM = "97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e"; // Passkey Kit, testnet
+const passkeys = new IndexedDBStorage();
 const kit = new PasskeyKit({
   rpcUrl: RPC_URL,
   networkPassphrase: PASSPHRASE,
   walletWasmHash: WALLET_WASM,
-  storage: new IndexedDBStorage(),
+  storage: passkeys,
   WebAuthn: webAuthn,
 });
 
@@ -369,6 +370,14 @@ async function renderPrices() {
     : "";
   const shockC = Number(xlmC) > 0 ? `<span class="price shock" title="Demo shock on pool C's price adapter">pool C XLM −${Number(xlmC) / 100}%</span>` : "";
   $("prices").innerHTML = `<span class="live" title="Prices from the Reflector oracle, refreshed every 10 s">Reflector</span>${parts.join("")}${btc}${shockC}${stock}`;
+}
+
+/** The kit remembers every wallet created in this browser: offer the last one if our own note of it is gone. */
+async function recallWallet() {
+  if (localStorage.getItem(KEY_ID)) return;
+  const all = (await passkeys.getAll().catch(() => [])).filter((p) => p.contractId);
+  const last = all.sort((a, b) => (b.lastUsedAt ?? b.createdAt ?? 0) - (a.lastUsedAt ?? a.createdAt ?? 0))[0];
+  if (last) localStorage.setItem(KEY_ID, last.keyId);
 }
 
 function renderWalletBar() {
@@ -761,6 +770,10 @@ async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promis
     if (unknown || (/authentication failed/i.test(text) && !(saved && isKnown(saved)))) {
       // Dead end: forget it, so only "Create passkey wallet" is offered.
       localStorage.removeItem(KEY_ID);
+      if (unknown) {
+        await recallWallet();
+        if (localStorage.getItem(KEY_ID)) throw new Error("that passkey is not the one of your NeverLiq wallet. Click \"Reconnect\" and choose the most recent one named NeverLiq");
+      }
       throw new Error(`${unknown ? "this passkey has no NeverLiq wallet in this browser" : "your passkey is not on this device"}. Click "Create passkey wallet": it is free and takes a few seconds`);
     }
     if (/authentication failed/i.test(text)) throw new Error("the passkey window was closed. Click \"Reconnect\" to try again");
@@ -1028,5 +1041,6 @@ setupRescuer({
 });
 setupShell();
 setupDemo();
+await recallWallet();
 refresh();
 setInterval(() => !busy && refresh(), 10_000);

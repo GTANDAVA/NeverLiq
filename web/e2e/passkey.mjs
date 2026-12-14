@@ -53,8 +53,19 @@ try {
   assert.equal(await page.locator("a.wallet").innerText(), first);
   console.log("reconnected after a reload");
 
+  // Our note of the wallet is gone, the kit still knows it: "Reconnect" comes back and works.
+  await page.evaluate(() => localStorage.removeItem("neverliq:passkey"));
+  await page.reload();
+  await page.waitForSelector("#connect", { timeout: 20_000 });
+  await page.click("#connect");
+  await toast(/Connecting: done ✓/);
+  assert.equal(await page.locator("a.wallet").innerText(), first);
+  console.log("found again without our note");
+
   // Greg's case: the browser remembers a passkey that this device does not have.
   await page.evaluate(() => { localStorage.setItem("neverliq:key-id", localStorage.getItem("neverliq:passkey")); localStorage.removeItem("neverliq:passkey"); localStorage.removeItem("neverliq:passkeys"); });
+  // The kit's own memory is gone too, as on another computer.
+  await page.evaluate(async () => { for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
   await page.reload();
   await page.waitForSelector("#create");
   assert.equal(await page.locator("#connect").count(), 0, "a passkey from an earlier version is not offered");
