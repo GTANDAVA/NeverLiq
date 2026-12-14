@@ -127,6 +127,8 @@ function paintLive() {
 function renderOffers(s: State) {
   const me = account();
   const offers = s.loans.filter((l) => !l.oldEngine && l.h && Number(l.h.hf) / ONE < s.trigger);
+  // A loan we could not read is not a safe loan: say so instead of "Every loan is safe".
+  const unread = s.loans.filter((l) => !l.oldEngine && !l.h).length;
   OPEN.clear();
   LIVE.clear();
   for (const l of offers) OPEN.set(l.id, l);
@@ -148,6 +150,8 @@ function renderOffers(s: State) {
           <button class="btn good" data-offer="${l.id}">${me ? "Rescue" : CONNECT}</button>
           <p class="hint">Wait to earn more, or click before someone else${rival ? `: ${rival}` : ""}.</p></div>`;
       }).join("")
+    : unread
+    ? `<div class="empty"><b>Reading the loans…</b><span class="muted">${unread} of ${s.loans.length} not read yet. The page tries again every 10 seconds.</span></div>`
     : `<div class="empty"><b>Every loan is safe</b><span class="muted">An offer appears here as soon as a loan goes under health ${s.trigger.toFixed(2)}.</span>${d.local ? `<a class="btn" href="#demo">Simulate a price drop</a>` : ""}</div>`;
   document.querySelectorAll<HTMLButtonElement>("[data-offer-open]").forEach((b) => (b.onclick = () =>
     d.act("Starting the auction", () => start(OPEN.get(b.dataset.offerOpen!)!))));

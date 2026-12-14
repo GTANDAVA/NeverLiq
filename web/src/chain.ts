@@ -94,6 +94,8 @@ export function client(contractId: string, write = false): Promise<contract.Clie
       ...(write ? { publicKey: feePayer().publicKey() } : {}),
     });
     clients.set(key, c);
+    // Never keep a failure: after a network cut, the next read must try again.
+    c.catch(() => clients.delete(key));
   }
   return c;
 }

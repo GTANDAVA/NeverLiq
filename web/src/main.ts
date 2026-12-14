@@ -995,11 +995,15 @@ function setupDemo() {
 /** The last state read, to redraw "My loan" at once when the pool changes. */
 let last: State | undefined;
 
+let drawn = 0, asked = 0;
 async function refresh() {
+  const turn = ++asked;
   renderWalletBar();
   void refreshRealPools(); // shown at the next refresh, the page never waits for mainnet
   try {
     const [s] = await Promise.all([loadState(), renderPrices()]);
+    if (turn < drawn) return; // a slower, older reading must not replace a newer one
+    drawn = turn;
     last = s;
     renderDiscover(s);
     renderOverview(s);
