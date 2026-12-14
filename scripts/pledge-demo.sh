@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # NeverLiq Rescue Pledge demo on testnet (Trustless Work escrow).
 #
-#   bash scripts/pledge-demo.sh            # pledge 500 USDC, crash XLM, rescue pool A
+#   bash scripts/pledge-demo.sh            # pledge 100 USDC, crash XLM, rescue pool A
 #   bash scripts/pledge-demo.sh pledge     # only open and register a pledge
 #
 # 1. The backer (lender identity) opens a Trustless Work single-release escrow
-#    from Trustless Work's own code already on testnet, and funds it: 500 USDC.
+#    from Trustless Work's own code already on testnet, and funds it: 100 USDC.
 # 2. The pledge desk checks the escrow locks the money for rescues and registers it.
-# 3. XLM −24 % (demo shock) → auction on the pool A loan → at 0.5 % the pledge
+# 3. XLM −24 % (demo shock) → auction on the pool A loan → at 1 % the pledge
 #    rescues it: milestone approved, escrow released, loan rescued, collateral
 #    to the backer.
 # 4. Demo reset: shock removed, loan back to health 1.40.
@@ -20,8 +20,8 @@ ADMIN_ID=${ADMIN_ID:-greg}
 BACKER_ID=${BACKER_ID:-arbitre}
 BORROWER_ID=${BORROWER_ID:-alice}
 TW_HASH=71f5c9d26141fa518c9012c2fb33e640b9df2fef13c9c90370883228acfe394c   # Trustless Work escrow code
-AMOUNT=${AMOUNT:-5000000000}   # 500 USDC
-MIN_FEE=${MIN_FEE:-50000}      # the pledge steps in from 0.5 % (the vault from 1 %)
+AMOUNT=${AMOUNT:-1000000000}   # 100 USDC: Trustless Work takes 0.3 % of the WHOLE escrow, so small pledges earn more
+MIN_FEE=${MIN_FEE:-100000}     # the pledge steps in from 1 % (the vault from 2 %)
 
 view() { stellar contract invoke --id "$1" --source-account "$ADMIN_ID" $NET --send no -- "${@:2}" 2>/dev/null; }
 send() { local src=$1; shift; stellar contract invoke --id "$1" --source-account "$src" $NET --send yes -- "${@:2}" 2>/dev/null; }

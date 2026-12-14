@@ -9,6 +9,8 @@ import {
 } from "./chain";
 import { setStoryRates, setupDiscover } from "./discover";
 import { proofs } from "./proofs";
+import { pledgeFee, type Pledge } from "./pledges";
+import { renderRescuer, setupRescuer } from "./rescuer";
 import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
@@ -68,7 +70,7 @@ async function act(label: string, fn: () => Promise<unknown>) {
 
 // ---------------------------------------------------------------- pages and theme
 
-const PAGES = ["discover", "overview", "loan", "market", "vault", "pledges", "demo"] as const;
+const PAGES = ["discover", "overview", "loan", "rescuer", "market", "vault", "pledges", "demo"] as const;
 
 function route() {
   let page = location.hash.slice(1).split("/")[0] || "discover";
@@ -117,8 +119,7 @@ function setupShell() {
 
 type Health = { collateral: bigint; liability: bigint; hf: bigint; liq_premium: bigint };
 type Quote = { fee: bigint; fee_cap: bigint; debt_repaid: bigint; collateral_out: bigint };
-type Pledge = { escrow: string; backer: string; minFee: bigint; capacity: bigint };
-type Loan = {
+export type Loan = {
   id: string; label: string; pool: "A" | "B" | "C"; mine?: boolean;
   h?: Health; auction: boolean; q?: Quote;
   /** This Shield still points at an earlier engine: the current one cannot rescue it. */
@@ -265,13 +266,13 @@ async function loadState() {
     nvda,
     yields,
     trigger: settings ? Number(settings.trigger_hf) / ONE : 1.1,
-    step: settings ? BigInt(settings.fee_step) : 5_000n, // fee rise per ledger (~5 s)
+    step: settings ? BigInt(settings.fee_step) : 10_000n, // fee rise per ledger (~5 s)
     maxFee: settings ? BigInt(settings.max_fee) : 500_000n,
-    vaultMin: limits ? BigInt(limits.min_fee) : 100_000n, // 7 decimals
+    vaultMin: limits ? BigInt(limits.min_fee) : 200_000n, // 7 decimals
     vault: { value: BigInt(vault[0]), shares: BigInt(vault[1]), usdc: vault[2], xlm: vault[3], cetes: vault[4] },
   };
 }
-type State = Awaited<ReturnType<typeof loadState>>;
+export type State = Awaited<ReturnType<typeof loadState>>;
 
 // ---------------------------------------------------------------- shared views
 
@@ -305,7 +306,7 @@ const ENGINE_ERRORS: Record<number, string> = {
   6: "no fresh Reflector price right now, try again in a minute",
 };
 const VAULT_ERRORS: Record<number, string> = {
-  4: "the auction fee is still under the vault's 1 % minimum, wait a few seconds",
+  4: "the auction fee is still under the vault's minimum, wait a few seconds",
   5: "the loan is too close to liquidation for the vault's risk limit",
   6: "this rescue would use more than half of the vault",
   7: "no fresh Reflector price right now, try again in a minute",
@@ -372,7 +373,7 @@ function renderWalletBar() {
     el.innerHTML = `
       <button class="wallet" id="connect" title="Use a passkey wallet you already created">${saved ? "Reconnect" : "Connect"}</button>
       <button class="wallet cta" id="create" title="A Stellar smart wallet unlocked by Face ID, fingerprint or PIN">Create passkey wallet</button>`;
-    $("create").onclick = () => act("Creating your passkey wallet", createWallet);
+    $("create").onclick = () => act("Creating your passkey wallet", () => createWallet(location.hash === "#rescuer" ? "rescuer" : "loan"));
     $("connect").onclick = () => act("Connecting", connect);
     return;
   }
@@ -729,7 +730,7 @@ async function renderLoan(s: State) {
     });
 }
 
-async function createWallet() {
+async function createWallet(then = "loan") {
   await ensureFeePayer();
   const created = await kit.createWallet("NeverLiq", `NeverLiq ${new Date().toISOString().slice(0, 16)}`);
   const res = await submitXdr(created.signedTx);
@@ -739,7 +740,7 @@ async function createWallet() {
   wallet = c.contractId;
   // Fresh wallets get test XLM right away, so the demo flows.
   await fundWallet(wallet, 5000);
-  location.hash = "loan";
+  location.hash = then;
 }
 
 async function connect() {
@@ -772,7 +773,8 @@ function rescueAction(l: Loan, s: State): string {
       ? `<button class="btn good" data-rescue-xbtc="${l.id}">Rescue with xBTC</button>`
       : `<span class="wait">open to any xBTC holder</span>`;
   }
-  const pledge = s.pledges.find((p) => fee >= p.minFee && p.capacity >= BigInt(q.debt_repaid));
+  const debt = BigInt(q.debt_repaid);
+  const pledge = s.pledges.find((p) => p.capacity >= debt && fee >= pledgeFee(p, debt));
   if (pledge) {
     // A backer's pledge (Trustless Work escrow) is ready at this fee.
     return `<button class="btn good" data-pledge="${pledge.escrow}" data-shield="${l.id}">Rescue with a pledge</button>` +
@@ -782,10 +784,12 @@ function rescueAction(l: Loan, s: State): string {
   // Pledges and the vault only step in from their minimum fee: show when, not a button that fails.
   const when = (min: bigint) => Number((min - fee + s.step - 1n) / s.step) * 5;
   const next = s.pledges
-    .filter((p) => p.minFee < s.vaultMin && p.capacity >= BigInt(q.debt_repaid))
-    .sort((a, b) => Number(a.minFee - b.minFee))[0];
+    .filter((p) => p.capacity >= debt)
+    .map((p) => pledgeFee(p, debt))
+    .filter((f) => f < s.vaultMin)
+    .sort((a, b) => Number(a - b))[0];
   return next
-    ? `<div class="wait">Pledge at ${pct(next.minFee)} in ~${when(next.minFee)} s<br>Vault at ${pct(s.vaultMin, 0)} in ~${when(s.vaultMin)} s</div>`
+    ? `<div class="wait">Pledge at ${pct(next)} in ~${when(next)} s<br>Vault at ${pct(s.vaultMin, 0)} in ~${when(s.vaultMin)} s</div>`
     : `<div class="wait">Vault steps in at ${pct(s.vaultMin, 0)}<br>in ~${when(s.vaultMin)} s</div>`;
 }
 
@@ -906,7 +910,7 @@ function renderPledges(s: State) {
       on the debt repaid, received as collateral. Money waits in the escrow between rescues and earns nothing there: the return depends on how many loans need rescuing.</p>
     ${s.pledges.length
       ? `<div class="tbl"><table><tr><th>Escrow</th><th>Backer</th><th>Ready</th><th>Rescues</th><th>Status</th></tr>${rows}</table></div>`
-      : `<div class="empty"><b>No open pledge</b><span class="muted">Open one with <code>bash scripts/pledge-demo.sh pledge</code>.</span></div>`}
+      : `<div class="empty"><b>No open pledge</b><span class="muted">Open the first one from <a href="#rescuer">Become a rescuer</a>.</span></div>`}
     <ol class="steps">
       <li><span class="n">1</span><b>Lock</b><span>A backer funds a <a href="https://www.trustlesswork.com" target="_blank" rel="noopener">Trustless Work</a> escrow with USDC.</span></li>
       <li><span class="n">2</span><b>Check</b><span>NeverLiq accepts it only if the roles lock the money for rescues.</span></li>
@@ -947,6 +951,7 @@ async function refresh() {
     renderMarket(s);
     renderVault(s);
     renderPledges(s);
+    renderRescuer(s).catch(console.error);
     await renderLoan(s);
   } catch (e) {
     console.error(e);
@@ -955,6 +960,13 @@ async function refresh() {
 }
 
 $("links").innerHTML = `Pools ${link(NL.POOL_A, "A")} · ${link(NL.POOL_B, "B")} · ${link(NL.XBTC, "C (xBTC)")} · Engine ${link(NL.ENGINE)}`;
+setupRescuer({
+  act, explain, link, pair, pools: POOLS, local: isLocal,
+  errors: { engine: ENGINE_ERRORS, vault: VAULT_ERRORS, pledge: PLEDGE_ERRORS },
+  passkey: () => wallet,
+  passkeyCall: walletCall,
+  openPasskey: () => (localStorage.getItem(KEY_ID) ? connect() : createWallet("rescuer")),
+});
 setupShell();
 setupDemo();
 refresh();

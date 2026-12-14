@@ -52,12 +52,12 @@ try {
   await page.waitForSelector("[data-open]", { timeout: 60000 });
   log(`market: ${await text("#market table")}`);
   await step("Open rescue auction", "[data-open]");
-  log("waiting until the fee reaches the vault's 1 % ...");
+  log("waiting until the fee reaches the vault's 2 % ...");
   for (let i = 0; i < 40; i++) {
     await page.waitForTimeout(5000);
     const m = await text("#market table");
     const fee = Number((m.match(/([\d.]+) % \/ cap/) ?? [])[1] ?? 0);
-    if (fee >= 1.05) break;
+    if (fee >= 2.05) break;
   }
   log(`market: ${await text("#market table")}`);
   await step("Vault rescue", "[data-rescue]");

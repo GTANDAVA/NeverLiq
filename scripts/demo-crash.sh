@@ -4,9 +4,9 @@
 #   bash scripts/demo-crash.sh A      # pool A: XLM collateral
 #   bash scripts/demo-crash.sh B      # pool B: CETES collateral
 #   bash scripts/demo-crash.sh C      # pool C: EquitX xBTC, XLM collateral (outside rescuer pays in xBTC)
-#   RESCUER=vault|outside  (default vault: the Rescue Vault steps in at its 1 % minimum)
+#   RESCUER=vault|outside  (default vault: the Rescue vault steps in at its 2 % minimum)
 #
-# Steps: price −24 % → health under 1.10 → auction opens (fee 0 %, +0.05 % per
+# Steps: price −24 % → health under 1.10 → auction opens (fee 0 %, +0.10 % per
 # ledger) → rescue → health back to 1.25.
 
 set -euo pipefail
@@ -51,7 +51,7 @@ echo "Health after the drop: $(fmt "$(echo "$H" | field hf)")  (liquidation at 1
 
 echo "== Opening the rescue auction"
 send "$LENDER_ID" "$ENGINE" open --shield "$SHIELD" >/dev/null
-TARGET_FEE=100000   # 1 %: the vault's minimum
+TARGET_FEE=200000   # 2 %: the vault's minimum
 while true; do
   Q=$(view "$ENGINE" quote --shield "$SHIELD")
   FEE=$(echo "$Q" | field fee)

@@ -35,6 +35,7 @@
           </nav>
           <div class="sec">Rescue</div>
           <nav aria-label="Rescue">
+            <a class="nav" href="#rescuer" data-nav="rescuer"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3.5" /><path d="m5.6 5.6 3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9" /></svg>Become a rescuer</a>
             <a class="nav" href="#market" data-nav="market"><svg class="i" viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8M15 8h5v5" /></svg>Rescue market<span class="count" id="risk-count" hidden></span></a>
             <a class="nav" href="#vault" data-nav="vault"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2" /><circle cx="12" cy="12.5" r="3.2" /><path d="M12 9.3V8M7 20v1.5M17 20v1.5" /></svg>Rescue Vault</a>
             <a class="nav" href="#pledges" data-nav="pledges"><svg class="i" viewBox="0 0 24 24"><path d="M7 11V7a5 5 0 0 1 10 0v4" /><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M12 15v2" /></svg>Pledges</a>
@@ -126,7 +127,7 @@
                 <div class="endcard bad" id="end-alone" hidden><b class="s-danger" data-story="penaltyUsd"></b>
                   <span>The price keeps falling, health goes under 1.00, and liquidators sell Elif's XLM with a <span data-story="penalty"></span> penalty.</span></div>
                 <div class="endcard good" id="end-rescued" hidden><b class="s-safe" data-story="rescueUsd"></b>
-                  <span>At health 1.10, a rescuer repays part of the debt. Cost, all included: about <span data-story="rescue"></span>.</span></div>
+                  <span>At health 1.10, a rescuer repays part of the debt. Cost, all included: about <span data-story="rescue"></span>, or less if rescuers compete.</span></div>
                 <p class="subline">Both on the same $350 of debt repaid.</p>
               </div>
             </article>
@@ -139,10 +140,10 @@
                 <div class="panel bid">
                   <div class="bid-top"><b id="bid-fee">0.00 %</b>
                     <button class="btn primary" id="bid-start">Start the auction</button><button class="btn good" id="bid-take" hidden>Rescue Elif's loan</button></div>
-                  <div class="bid-track"><i id="bid-bar"></i><span id="bid-vault">Vault steps in</span></div>
+                  <div class="bid-track"><i id="bid-bar"></i><span id="bid-pledge">Pledges</span><span id="bid-vault">Vault</span></div>
                   <p class="muted" id="bid-out" aria-live="polite">You are the rescuer. When do you accept?</p>
                 </div>
-                <p class="subline">Simulation, 20 times faster than on-chain.</p>
+                <p class="subline">Simulation, 20 times faster than on-chain. <a href="#rescuer">Do it for real on testnet →</a></p>
               </div>
             </article>
 
@@ -164,9 +165,9 @@
               <div class="body">
                 <h2>Elif is fictional. These rescues are not.</h2>
                 <div class="tbl" id="proofs"><p class="empty muted">Reading the rescues…</p></div>
-                <p class="subline after">Real transactions with test tokens. We trigger the price drops ourselves for the demo.</p>
+                <p class="subline after">Real transactions with test tokens. We trigger the price drops and play the rescuers ourselves for the demo.</p>
                 <div class="split">
-                  <div><b data-story="rescuer"></b><small>about, to the rescuer</small></div>
+                  <div><b data-story="rescuer"></b><small>about, to the rescuer (less if they compete)</small></div>
                   <div><b data-story="protocol"></b><small>to NeverLiq, only if it works</small></div>
                   <div><b data-story="cap"></b><small>maximum in all (current setting)</small></div>
                 </div>
@@ -219,9 +220,45 @@
           </section>
 
           <!-- ============================================================ market -->
+          <section data-page="rescuer" class="page" hidden>
+            <div class="head">
+              <div><h1>Become a rescuer</h1><p class="muted">Repay part of a loan at risk. Receive its collateral, plus a reward.</p></div>
+            </div>
+            <div class="panel" id="rescuer"></div>
+            <div>
+              <h2>Rescue now</h2>
+              <div class="offers" id="offers"><p class="empty muted">Reading the loans…</p></div>
+              <p class="subline after">You choose, you click. First come, first served. The collateral's price can move until you sell it.</p>
+            </div>
+            <div>
+              <h2>Or lock USDC and sleep</h2>
+              <div class="compare">
+                <div class="panel">
+                  <h3>Rescue Vault <span class="tag">shared</span></h3>
+                  <p class="muted">Your USDC joins the common pot. It steps in from <span id="v-min">2 %</span>, last. Rewards are shared between depositors.</p>
+                  <div class="row lock"><label class="field"><input id="v-amount" type="number" value="100" min="1" aria-label="USDC for the Vault" /><span>USDC</span></label><button class="btn primary" id="v-in" disabled>Lock in the Vault</button></div>
+                  <div class="row mine" id="v-mine"></div>
+                </div>
+                <div class="panel">
+                  <h3>Your own pledge <span class="tag">Trustless Work</span></h3>
+                  <p class="muted">Your USDC waits in an escrow, for one rescue, at the reward you choose or more, all for you.</p>
+                  <div class="row lock"><label class="field"><input id="p-amount" type="number" value="100" min="1" aria-label="USDC for the pledge" /><span>USDC</span></label>
+                    <label class="field narrow"><input id="p-fee" type="number" value="1" min="0.01" max="4.75" step="0.1" aria-label="Minimum reward in percent" /><span>% min</span></label>
+                    <button class="btn primary" id="p-in" disabled>Lock a pledge</button></div>
+                  <p class="subline after" id="p-cost"></p>
+                  <div class="row mine" id="p-mine"></div>
+                </div>
+              </div>
+              <p class="subline after">Locked money earns nothing while it waits. Contracts not audited: testnet only.</p>
+            </div>
+            <div id="r-history" hidden><h2>Your rescues</h2><div class="tbl" id="r-list"></div></div>
+          </section>
+
+          <!-- ============================================================ market -->
           <section data-page="market" class="page" hidden>
             <div class="head">
               <div><h1>Rescue market</h1><p class="muted">Live from the NeverLiq engine</p></div>
+              <a class="btn primary" href="#rescuer">Become a rescuer</a>
             </div>
             <div id="market"></div>
           </section>
@@ -230,6 +267,7 @@
           <section data-page="vault" class="page" hidden>
             <div class="head">
               <div><h1>Rescue Vault</h1><p class="muted">Pooled USDC that is always there</p></div>
+              <a class="btn primary" href="#rescuer">Lock USDC</a>
             </div>
             <div id="vault"></div>
           </section>
@@ -238,6 +276,7 @@
           <section data-page="pledges" class="page" hidden>
             <div class="head">
               <div><h1>Rescue Pledges</h1><p class="muted">Backers' USDC locked in Trustless Work escrows</p></div>
+              <a class="btn primary" href="#rescuer">Lock a pledge</a>
             </div>
             <div id="pledges"></div>
           </section>

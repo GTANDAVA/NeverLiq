@@ -29,7 +29,7 @@ const DAY_IN_LEDGERS: u32 = 17_280;
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Limits {
-    /// The vault only rescues once the auction fee reaches this (e.g. 1 %).
+    /// The vault only rescues once the auction fee reaches this (e.g. 2 %).
     pub min_fee: i128,
     /// Max share of the vault's USDC used in one rescue (e.g. 25 %).
     pub max_share: i128,

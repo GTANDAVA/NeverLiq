@@ -1,0 +1,40 @@
+# NeverLiq guardian: one round over the protected loans (opens auctions, uses pledges, then the Vault).
+# By hand from the Actions tab for now. The timer stays off while the repository is private: every 5 minutes
+# would use about 8,600 of GitHub's minutes a month. Once the repository is public, remove the # below.
+# No secret: the guardian creates a throwaway testnet account to pay network fees.
+name: Guardian
+
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "*/5 * * * *"   # GitHub's shortest interval, sometimes late
+
+concurrency:
+  group: guardian
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: robots
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: robots/package-lock.json
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - uses: actions/cache@v4   # the loans already known: the RPC only keeps 7 days of events
+        with:
+          path: robots/.guardian-loans.json
+          key: guardian-loans-${{ github.run_id }}
+          restore-keys: guardian-loans-
+      - run: npm test
+      - run: node guardian.mjs

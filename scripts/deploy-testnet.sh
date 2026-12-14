@@ -209,14 +209,14 @@ TREASURY=$(stellar contract deploy --wasm $W/treasury.wasm --source-account "$AD
 save TREASURY "$TREASURY"
 ENGINE=$(stellar contract deploy --wasm $W/engine.wasm --source-account "$ADMIN" $NET --alias nl-engine -- \
   --admin "$A_ADMIN" --treasury "$TREASURY" \
-  --settings '{"cap_share":"5000000","fee_step":"5000","max_fee":"500000","target_hf":"12500000","trigger_hf":"11000000"}' \
+  --settings '{"cap_share":"5000000","fee_step":"10000","max_fee":"500000","target_hf":"12500000","trigger_hf":"11000000"}' \
   2>/dev/null | tail -1)
 save ENGINE "$ENGINE"
 
 log "Rescue Vault (+3,000 USDC from the lender)"
 VAULT=$(stellar contract deploy --wasm $W/vault.wasm --source-account "$ADMIN" $NET --alias nl-vault -- \
   --admin "$A_ADMIN" --engine "$ENGINE" --usdc "$USDC" --oracle "$ORACLE_ID" \
-  --limits '{"max_share":"5000000","min_fee":"100000","min_hf":"10000000"}' 2>/dev/null | tail -1)
+  --limits '{"max_share":"5000000","min_fee":"200000","min_hf":"10000000"}' 2>/dev/null | tail -1)
 save VAULT "$VAULT"
 inv "$LENDER" "$VAULT" deposit --from "$A_LENDER" --amount 30000000000 >/dev/null 2>&1
 

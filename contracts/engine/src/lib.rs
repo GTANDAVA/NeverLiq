@@ -39,7 +39,7 @@ pub struct Settings {
     pub trigger_hf: i128,
     /// Health a rescue aims for (e.g. 1.25).
     pub target_hf: i128,
-    /// Fee increase per ledger (e.g. 0.05 % per ledger, ~5 s).
+    /// Fee increase per ledger (e.g. 0.10 % per ledger, ~5 s).
     pub fee_step: i128,
     /// Absolute ceiling on what a rescue costs, NeverLiq's fee included (e.g. 5 %).
     pub max_fee: i128,

@@ -131,7 +131,7 @@ rescue happening before the liquidation.
   auction parameters on testnet.
 - Vault receives collateral (XLM, CETES…): keep it, or swap to USDC right away?
   First version keeps it.
-- Who calls `check()` in the demo: a small script acting as keeper.
+- Who opens the auctions: the guardian robot (`robots/guardian.mjs`), or anyone.
 
 ## 10. Progress
 
@@ -202,7 +202,7 @@ rescue happening before the liquidation.
     (`contracts/pledge`). The money can only leave to rescue a loan, or back
     to the backer.
   - `rescue(escrow, shield)`: anyone can call it once the auction fee reached the
-    backer's minimum (0.5 % in the demo, below the vault's 1 %). The desk approves
+    backer's minimum (1 % in the demo since 13 Dec, below the vault's 2 %). The desk approves
     the milestone "rescue a NeverLiq loan", releases the escrow to itself, rescues
     through the engine, and sends the collateral and the unused USDC to the backer.
   - `cancel(escrow)`: the backer opens a dispute, the desk resolves it, all the
@@ -239,3 +239,14 @@ rescue happening before the liquidation.
   - Treasury: [CDSM64IO7HBT2LH2MI6Z6RDQSV4NQP5KK5XOB6JKEUVWHKOBHFNFMC6F](https://stellar.expert/explorer/testnet/contract/CDSM64IO7HBT2LH2MI6Z6RDQSV4NQP5KK5XOB6JKEUVWHKOBHFNFMC6F)
   - Vault: [CC77UE252R3CFLNH6KRKPMC6B3MXQ2QV2IACCGHUO65D325M2RZL74K7](https://stellar.expert/explorer/testnet/contract/CC77UE252R3CFLNH6KRKPMC6B3MXQ2QV2IACCGHUO65D325M2RZL74K7)
   - Pledge desk: [CBQZE4LYD3FFCSI3I7DBTNO6NURUW7SD2LEOLLNFCLDQH7KWKUCHI5LB](https://stellar.expert/explorer/testnet/contract/CBQZE4LYD3FFCSI3I7DBTNO6NURUW7SD2LEOLLNFCLDQH7KWKUCHI5LB)
+- **Block 10 done**: outside rescuers and the guardian (13 Dec 2026).
+  - Rates (`scripts/rescue-rates.sh`, settings only): auction +0.10 % per ledger, pledges from 1 %, Vault from 2 %.
+    Why: at 1 % the Vault always came before a 1 % pledge, and a pledge loses money when its fee is
+    under Trustless Work's 0.3 % of the whole escrow.
+  - `robots/guardian.mjs`: opens auctions, uses pledges, then the Vault; 10 tests of its rules.
+  - Page "Become a rescuer": passkey wallet or Freighter; direct rescue (`approve` then `accept`), Vault deposit,
+    Trustless Work pledge opened from the browser. Tested live with both wallets (Freighter's extension
+    simulated, real signatures and transactions): `web/e2e/rescuer.mjs`.
+  - Network fee: half more than simulated, because the auction fee moves between simulation and ledger
+    (one rescue had failed with "insufficient refundable fee").
+  - USDC tap: [CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO](https://stellar.expert/explorer/testnet/contract/CB4SZ7NIXKUJ6BPVHNW5UVZKI556V7CPJTNLDKR5XUULRGHEIBBB3ROO)

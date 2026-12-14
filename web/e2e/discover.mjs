@@ -22,7 +22,7 @@ try {
     assert.match(await page.locator("#end-alone").innerText(), /−\$\d+/);
     await page.click('[data-end="rescued"]');
     assert.ok(!(await page.locator("#end-alone").isVisible()));
-    assert.match(await page.locator("#end-rescued").innerText(), /−\$4\.\d\d/);
+    assert.match(await page.locator("#end-rescued").innerText(), /−\$7\.\d\d/);
     await page.click("#bid-start");
     await page.waitForFunction(() => parseFloat(document.querySelector("#bid-fee").textContent) >= 0.5);
     await page.click("#bid-take");

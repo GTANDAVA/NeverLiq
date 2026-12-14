@@ -12,6 +12,7 @@ import {
   Keypair,
   Networks,
   Operation,
+  type Transaction,
   TransactionBuilder,
   contract,
   hash,
@@ -102,6 +103,20 @@ export async function build(contractId: string, fn: string, args: Record<string,
 // ---------------------------------------------------------------- submission
 
 /**
+ * Simulate, then add half more to the network's resource fee. The auction fee rises between the simulation
+ * and the ledger, so the exact amount can fall short ("insufficient refundable fee"); what is not used of
+ * the refundable part comes back.
+ */
+export async function prepare(raw: Transaction): Promise<Transaction> {
+  const sim = await server.simulateTransaction(raw);
+  if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+  const fee = ((BigInt(sim.minResourceFee) * 3n) / 2n).toString();
+  sim.minResourceFee = fee;
+  sim.transactionData.setResourceFee(fee);
+  return rpc.assembleTransaction(raw, sim).build();
+}
+
+/**
  * Submit one host-function call with its (already signed) auth entries,
  * the fee payer as source. Re-simulates so the resources include the
  * passkey signature check.
@@ -113,7 +128,7 @@ export async function submitOp(func: xdr.HostFunction, auth: xdr.SorobanAuthoriz
     .addOperation(Operation.invokeHostFunction({ func, auth }))
     .setTimeout(60)
     .build();
-  const prepared = await server.prepareTransaction(raw);
+  const prepared = await prepare(raw);
   prepared.sign(kp);
   return send(prepared);
 }
@@ -131,7 +146,7 @@ export async function submitXdr(signedTx: string) {
   return submitOp(op.func, op.auth ?? []);
 }
 
-async function send(tx: any) {
+export async function send(tx: any) {
   const sent = await server.sendTransaction(tx);
   if (sent.status === "ERROR") throw new Error(`Transaction refused: ${sent.errorResult?.result().switch().name}`);
   for (let i = 0; i < 30; i++) {
@@ -147,7 +162,6 @@ async function send(tx: any) {
 
 // ---------------------------------------------------------------- helpers
 
-/** Deploy a new Shield owned by `owner` (the passkey wallet) on pool A. */
 /** Deploy the user's own Shield on pool A or B (Blend) or C (EquitX xBTC). */
 export async function deployShield(owner: string, pool: "A" | "B" | "C" = "A") {
   const kp = await ensureFeePayer();

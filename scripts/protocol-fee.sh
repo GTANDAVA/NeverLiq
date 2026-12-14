@@ -24,9 +24,9 @@ if [ "${1:-}" != "shields" ]; then
   stellar contract build >/dev/null 2>&1
   TREASURY=$(deploy treasury --admin "$ADMIN");                                   echo "TREASURY=$TREASURY"
   ENGINE=$(deploy engine --admin "$ADMIN" --treasury "$TREASURY" \
-    --settings '{"cap_share":"5000000","fee_step":"5000","max_fee":"500000","target_hf":"12500000","trigger_hf":"11000000"}'); echo "ENGINE=$ENGINE"
+    --settings '{"cap_share":"5000000","fee_step":"10000","max_fee":"500000","target_hf":"12500000","trigger_hf":"11000000"}'); echo "ENGINE=$ENGINE"
   VAULT=$(deploy vault --admin "$ADMIN" --engine "$ENGINE" --usdc "$USDC" --oracle "$ORACLE_ID" \
-    --limits '{"max_share":"5000000","min_fee":"100000","min_hf":"10000000"}');   echo "VAULT=$VAULT"
+    --limits '{"max_share":"5000000","min_fee":"200000","min_hf":"10000000"}');   echo "VAULT=$VAULT"
   inv "$LENDER_KEY" "$VAULT" deposit --from "$LENDER" --amount 30000000000 >/dev/null
   PLEDGE_DESK=$(deploy pledge --admin "$ADMIN" --engine "$ENGINE" --usdc "$USDC" \
     --trustless_work_fee_to "${TW_FEE_TO:-$ADMIN}");                              echo "PLEDGE_DESK=$PLEDGE_DESK"

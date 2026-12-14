@@ -1,11 +1,12 @@
 {
-  "name": "neverliq-price-robot",
+  "name": "neverliq-robots",
   "private": true,
   "type": "module",
-  "description": "Brings stock prices on-chain for NeverLiq's stock pools",
+  "description": "NeverLiq robots: the guardian (rescues without a click) and the stock price robot",
   "scripts": {
-    "test": "node --test sources.test.mjs",
-    "start": "node price-robot.mjs"
+    "test": "node --test sources.test.mjs decide.test.mjs",
+    "start": "node price-robot.mjs",
+    "guardian": "node guardian.mjs --watch"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "16.4.1"

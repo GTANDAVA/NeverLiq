@@ -7,3 +7,4 @@ target/
 deployments/.reuse.env
 vendor/trustless-work/*.wasm
 node_modules/
+robots/.guardian-loans.json

@@ -1,7 +1,7 @@
 // "Discover": one night in the life of a loan. The character is fictional; the rates are the live ones.
 
 /** Rates used by the story, replaced by the on-chain values once read. */
-const rates = { penalty: 0.14, rescuer: 0.01, protocol: 0.0025, cap: 0.05 };
+const rates = { penalty: 0.14, pledge: 0.01, rescuer: 0.02, protocol: 0.0025, cap: 0.05 };
 /** The story's loan: $1,000 borrowed at health 1.40, XLM −24 %, about $350 of debt repaid by the rescue. */
 const REPAID = 350;
 const HEALTH = { start: 1.4, low: 1.064, target: 1.25 };
@@ -78,9 +78,9 @@ function startAuction() {
   el("bid-start").hidden = true;
   el("bid-take").hidden = false;
   el("bid-out").textContent = "The reward grows while you wait. Someone else may take it first.";
-  // On-chain: +0.05 % per ledger, about 5 s. Here 20 times faster.
+  // On-chain: +0.10 % per ledger, about 5 s. Here 20 times faster.
   timer = window.setInterval(() => {
-    fee = Math.min(most(), fee + 0.0005);
+    fee = Math.min(most(), fee + 0.001);
     showFee();
     if (fee >= most()) clearInterval(timer);
   }, 250);
@@ -91,7 +91,7 @@ function takeAuction() {
   el("bid-start").hidden = false;
   el("bid-start").textContent = "Play again";
   const cost = REPAID * (fee + rates.protocol);
-  const late = fee > rates.rescuer + 1e-9 ? " In real life the Vault would have stepped in before you." : "";
+  const late = fee > rates.rescuer + 1e-9 ? " In real life the Vault would have stepped in before you." : fee >= rates.pledge ? " In real life a pledge could have been faster." : "";
   el("bid-out").textContent = `You repay $${REPAID} and earn ${usd(REPAID * fee)}. The rescue costs Elif ${usd(cost)} in all. Health: 1.25.${late}`;
 }
 
@@ -99,6 +99,7 @@ function takeAuction() {
 
 export function setupDiscover() {
   paintRates();
+  el("bid-pledge").style.left = `${(rates.pledge / most()) * 100}%`;
   el("bid-vault").style.left = `${(rates.rescuer / most()) * 100}%`;
   showFall(0);
   showFee();
