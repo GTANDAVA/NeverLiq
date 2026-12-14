@@ -1,4 +1,4 @@
-# NeverLiq — Architecture (draft v0.1)
+# NeverLiq: architecture
 
 > Liquidation protection for Stellar loans: rescuers bid to save your position,
 > you never pay more than a liquidation.
@@ -97,10 +97,10 @@ borrower **never pays more than a liquidation**.
 | B | Blend (own testnet pool) | CETES (test token mirroring Etherfuse CETES) → USDC | core |
 | C | EquitX (mainnet code redeployed on testnet) | XLM → xBTC | done |
 
-A price feed we control on testnet lets us drop the price live and show the
-rescue happening before the liquidation.
+On testnet, anyone can drop the price of XLM for 10 minutes (`contracts/price-drop`) and
+watch the rescue happen before the liquidation.
 
-## 7. Ecosystem tools (hackathon bonus)
+## 7. Ecosystem tools
 
 - **Reflector** — prices (must-have).
 - **Passkey Kit / Smart Wallets** — seedless onboarding; the passkey owns the
@@ -125,12 +125,10 @@ rescue happening before the liquidation.
   (XLM, CETES…) back to USDC on a Stellar DEX (e.g. Soroswap), so depositors
   are not exposed to the collateral price after the rescue.
 
-## 9. Open questions
+## 9. Choices made
 
-- Exact Blend liquidation penalty to use as the cap: read from the pool's
-  auction parameters on testnet.
-- Vault receives collateral (XLM, CETES…): keep it, or swap to USDC right away?
-  First version keeps it.
+- The fee cap: 5 %, or half of the pool's liquidation penalty if that is lower.
+- The Vault keeps the collateral it receives (XLM, CETES…). Swapping it to USDC is a next step.
 - Who opens the auctions: the guardian robot (`robots/guardian.mjs`), or anyone.
 
 ## 10. Progress

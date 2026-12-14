@@ -62,7 +62,7 @@ try {
   assert.equal(await page.locator("a.wallet").innerText(), first);
   console.log("found again without our note");
 
-  // Greg's case: the browser remembers a passkey that this device does not have.
+  // The browser remembers a passkey that this device does not have.
   await page.evaluate(() => { localStorage.setItem("neverliq:key-id", localStorage.getItem("neverliq:passkey")); localStorage.removeItem("neverliq:passkey"); localStorage.removeItem("neverliq:passkeys"); });
   // The kit's own memory is gone too, as on another computer.
   await page.evaluate(async () => { for (const d of await indexedDB.databases()) indexedDB.deleteDatabase(d.name); });
