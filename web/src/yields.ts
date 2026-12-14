@@ -31,7 +31,9 @@ export function blendRates(config: ReserveConfig, data: ReserveData, bstopRate: 
   return { borrowApr, supplyApr: borrowApr * util * (1 - bstopRate / S7), util };
 }
 
-export type Rescue = { shield: string; rescuer: string; fee: bigint; debtRepaid: bigint; at: Date; tx: string };
+export type Rescue = { shield: string; rescuer: string; fee: bigint; debtRepaid: bigint; at: Date; tx: string;
+  /** Done with a pledge: who locked the money, and how much was in the escrow. */
+  pledge?: { backer: string; amount: bigint } };
 
 type Raw = { topic: xdr.ScVal[]; value: xdr.ScVal; at: Date; tx: string };
 const cache = new Map<string, { cursor?: string; events: Raw[] }>();
@@ -65,8 +67,19 @@ async function contractEvents(server: rpc.Server, id: string, name: string): Pro
 }
 
 /** Every rescue the engine made in that window: who rescued, at what fee, how much debt. */
-export async function rescueHistory(server: rpc.Server, engine: string): Promise<Rescue[]> {
-  return (await contractEvents(server, engine, "rescue_done")).map((e) => {
+export async function rescueHistory(server: rpc.Server, engine: string, pledgeDesk: string): Promise<Rescue[]> {
+  const [done, opened, used] = await Promise.all([
+    contractEvents(server, engine, "rescue_done"),
+    contractEvents(server, pledgeDesk, "pledged"),
+    contractEvents(server, pledgeDesk, "pledge_used"),
+  ]);
+  // The engine only sees the pledge desk: the same transaction says which escrow paid, so whose money it was.
+  const escrows = new Map(opened.map((e) => {
+    const v = scValToNative(e.value);
+    return [scValToNative(e.topic[1]), { backer: String(v.backer), amount: BigInt(v.amount) }];
+  }));
+  const pledges = new Map(used.map((e) => [e.tx, escrows.get(scValToNative(e.topic[1]))]));
+  return done.map((e) => {
     const v = scValToNative(e.value);
     return {
       shield: scValToNative(e.topic[1]),
@@ -75,6 +88,7 @@ export async function rescueHistory(server: rpc.Server, engine: string): Promise
       debtRepaid: BigInt(v.debt_repaid),
       at: e.at,
       tx: e.tx,
+      pledge: pledges.get(e.tx),
     };
   });
 }

@@ -212,7 +212,7 @@ async function loadYields() {
     pool(NL.POOL_A).catch(() => undefined),
     pool(NL.POOL_B).catch(() => undefined),
     read<number>(NL.XBTC, "get_interest_rate").then(Number).catch(() => undefined),
-    rescueHistory(server, NL.ENGINE).catch(() => undefined),
+    rescueHistory(server, NL.ENGINE, NL.PLEDGE_DESK).catch(() => undefined),
     firstDeposit(server, NL.VAULT).catch(() => undefined),
     poolInfo(NL.POOL_A, NL.XLM).catch(() => undefined),
     poolInfo(NL.POOL_B, NL.CETES).catch(() => undefined),

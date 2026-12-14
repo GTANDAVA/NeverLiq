@@ -239,13 +239,14 @@ async function renderLocked(s: State) {
   $("v-in").textContent = me ? "Lock in the Vault" : CONNECT;
   $("p-in").textContent = me ? "Lock a pledge" : CONNECT;
 
-  const done = (s.yields.rescues ?? []).filter((r) => r.rescuer === me).reverse();
+  const done = (s.yields.rescues ?? []).filter((r) => r.rescuer === me || (me && r.pledge?.backer === me)).reverse();
   $("r-history").hidden = !done.length;
   const poolOf = new Map(s.loans.map((l) => [l.id, l.pool]));
   $("r-list").innerHTML = `<table><tr><th>When</th><th>Loan</th><th>You repaid</th><th>Reward</th><th></th></tr>${done.slice(0, 8).map((r) => {
     const pool = poolOf.get(r.shield) ?? "A", p = d.pools[pool], dec = pool === "C" ? 6 : 2;
-    return `<tr><td>${r.at.toISOString().slice(0, 16).replace("T", " ")} UTC</td><td>${p.coll} → ${p.debt}</td><td>${fmt(r.debtRepaid, dec)} ${p.debt}</td>
-      <td><b class="s-safe">+${fmt((r.debtRepaid * r.fee) / BigInt(ONE), dec)} ${p.debt}</b> <span class="muted">${pct(r.fee)}</span></td>
+    const gain = (r.debtRepaid * r.fee) / BigInt(ONE) - (r.pledge ? escrowCost(r.pledge.amount) : 0n); // what you keep
+    return `<tr><td>${r.at.toISOString().slice(0, 16).replace("T", " ")} UTC</td><td>${p.coll} → ${p.debt}${r.pledge ? ` <span class="tag">your pledge</span>` : ""}</td><td>${fmt(r.debtRepaid, dec)} ${p.debt}</td>
+      <td><b class="${gain < 0n ? "s-danger" : "s-safe"}">${gain < 0n ? "−" : "+"}${fmt(gain < 0n ? -gain : gain, dec)} ${p.debt}</b> <span class="muted">${pct(r.fee)}${r.pledge ? `, escrow cost paid` : ""}</span></td>
       <td class="act"><a href="https://stellar.expert/explorer/testnet/tx/${r.tx}" target="_blank" rel="noopener">transaction ↗</a></td></tr>`;
   }).join("")}</table>`;
 }
