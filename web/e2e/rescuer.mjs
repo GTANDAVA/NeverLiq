@@ -66,6 +66,9 @@ try {
   await page.goto(`${URL}/#rescuer`);
   await page.waitForSelector("#offers .empty b", { timeout: 60_000 });
   log(`before: ${await text("#offers")}`);
+  assert.match(await text("#v-in"), /Connect a wallet first/);
+  await page.click("#v-in"); // leads to the wallet choice, sends nothing
+  assert.equal(await page.locator("#toast").isVisible(), false);
   await step("Connect", mode === "freighter" ? "#r-freighter" : "#r-passkey");
   assert.ok(await page.locator('[data-page="rescuer"]').isVisible(), "stays on the rescuer page");
   await step("Get test USDC", "#r-tap");

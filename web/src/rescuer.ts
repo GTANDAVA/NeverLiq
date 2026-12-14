@@ -98,6 +98,14 @@ async function allowPayment(l: Loan, me: string) {
 
 // ---------------------------------------------------------------- page
 
+/** No wallet yet: the button says so and leads to the choice, at the top of the page. */
+const CONNECT = "Connect a wallet first";
+const needsWallet = () => {
+  if (account()) return false;
+  $("rescuer").scrollIntoView({ behavior: "smooth", block: "center" });
+  return true;
+};
+
 const OPEN = new Map<string, Loan>();
 /** The auctions on screen: between two reads of the chain, the reward is moved forward one step per ledger. */
 const LIVE = new Map<string, { debt: bigint; fee: bigint; cap: bigint; step: bigint; at: number; dec: number; unit: string }>();
@@ -137,7 +145,7 @@ function renderOffers(s: State) {
           <div class="stat"><small>You pay</small><b>${fmt(debt, dec)} ${p.debt}</b></div>
           <div class="stat"><small>You receive</small><b>${fmt(l.q.collateral_out)} ${p.coll}</b></div>
           <div class="stat"><small>Your reward</small><b class="s-safe" data-gain></b><small data-fee></small></div>
-          <button class="btn good" data-offer="${l.id}"${me ? "" : " disabled"}>${me ? "Rescue" : "Connect first"}</button>
+          <button class="btn good" data-offer="${l.id}">${me ? "Rescue" : CONNECT}</button>
           <p class="hint">Wait to earn more, or click before someone else${rival ? `: ${rival}` : ""}.</p></div>`;
       }).join("")
     : `<div class="empty"><b>Every loan is safe</b><span class="muted">An offer appears here as soon as a loan goes under health ${s.trigger.toFixed(2)}.</span>${d.local ? `<a class="btn" href="#demo">Simulate a price drop</a>` : ""}</div>`;
@@ -145,7 +153,7 @@ function renderOffers(s: State) {
     d.act("Starting the auction", () => start(OPEN.get(b.dataset.offerOpen!)!))));
   paintLive();
   document.querySelectorAll<HTMLButtonElement>("[data-offer]").forEach((b) => (b.onclick = () =>
-    d.act("Rescuing the loan", () => rescueNow(OPEN.get(b.dataset.offer!)!, s.maxFee))));
+    needsWallet() || d.act("Rescuing the loan", () => rescueNow(OPEN.get(b.dataset.offer!)!, s.maxFee))));
 }
 
 async function renderAccount() {
@@ -196,7 +204,8 @@ async function renderLocked(s: State) {
   $("p-mine").innerHTML = mine.map((p) => `<span>${d.link(p.escrow)} <b>${fmt(p.capacity)}</b> USDC from ${pct(p.minFee)}</span><button class="btn sm" data-unpledge="${p.escrow}">Take it back</button>`).join("");
   document.querySelectorAll<HTMLButtonElement>("[data-unpledge]").forEach((b) => (b.onclick = () =>
     d.act("Taking your pledge back", () => d.explain(d.errors.pledge, () => call(NL.PLEDGE_DESK, "cancel", { escrow: b.dataset.unpledge })))));
-  for (const id of ["v-in", "p-in"]) ($(id) as HTMLButtonElement).disabled = !me;
+  $("v-in").textContent = me ? "Lock in the Vault" : CONNECT;
+  $("p-in").textContent = me ? "Lock a pledge" : CONNECT;
   $("v-min").textContent = pct(s.vaultMin);
 
   const done = (s.yields.rescues ?? []).filter((r) => r.rescuer === me).reverse();
@@ -223,13 +232,13 @@ export function setupRescuer(deps: Deps) {
   setInterval(paintLive, 1000);
   $("p-amount").oninput = $("p-fee").oninput = paintPledgeCost;
   paintPledgeCost();
-  $("v-in").onclick = () => d.act("Locking your USDC in the Vault", async () => {
+  $("v-in").onclick = () => needsWallet() || d.act("Locking your USDC in the Vault", async () => {
     const amount = input("v-amount"), me = account()!;
     if (amount <= 0n) throw new Error("type an amount");
     if ((await balance(NL.USDC, me)) < amount) throw new Error("this wallet does not hold enough USDC");
     await d.explain(d.errors.vault, () => call(NL.VAULT, "deposit", { from: me, amount }));
   });
-  $("p-in").onclick = () => d.act("Locking your USDC in a pledge", async () => {
+  $("p-in").onclick = () => needsWallet() || d.act("Locking your USDC in a pledge", async () => {
     const amount = input("p-amount"), fee = input("p-fee") / 100n, me = account()!;
     if (amount <= 0n) throw new Error("type an amount");
     if (fee <= 0n || fee > 475_000n) throw new Error("choose a reward between 0.01 and 4.75 %");
