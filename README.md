@@ -92,7 +92,7 @@ One page at a time from a side menu (a menu button on phones), night or day mode
 4. **Rescue market**: live health of each loan (pools A, B, C), opening of the auction, rising fee, rescue by the vault (USDC loans) or by an xBTC holder (pool C).
 5. **Rescue Vault**: value, USDC and the collateral received from rescues; yield actually earned (share price growth since the first deposit, annualized only after 30 days) and the rescue fees earned, read from the engine's `rescue_done` events. No promised rate: the vault earns only when it rescues.
 6. **Rescue Pledges**: open pledges, the USDC each Trustless Work escrow holds and the fees backers have earned so far; "Rescue with a pledge" in the market once the fee reaches the backer's minimum.
-7. **Simulate a price drop** (anyone, nothing to sign): on *My loan* (pool A), the *Sleep test* drops XLM by 24 % and a guardian running in the page, with the same rules as `robots/guardian.mjs`, gets the loan rescued in about a minute (keep the page open). On *Become a rescuer*, it makes a loan to rescue appear: if no loan would be at risk, the page opens one from a throwaway testnet account.
+7. **Simulate a price drop** (anyone, nothing to sign): on *My loan* (pool A), the *Sleep test* drops XLM by 24 % and a guardian running in the page, with the same rules as `robots/guardian.mjs`, gets the loan rescued in one or two minutes (keep the page open). On *Become a rescuer*, it makes a loan to rescue appear: if no loan would be at risk, the page opens one from a throwaway testnet account.
 8. **Demo controls** (local dev server only): an on-chain −24 % shock on XLM (pool A), CETES (pool B) or XLM as seen by pool C, and its reset.
 
 Each health is shown on a gauge: liquidation at 1.00, rescue from 1.10, target 1.25.

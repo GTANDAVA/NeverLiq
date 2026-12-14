@@ -781,22 +781,19 @@ function renderTrial(l: Loan, s: State) {
   const hf = Number(l.h!.hf) / ONE, low = hf * (s.drop ? 1 : DROP);
   let next: string;
   if (d?.on) next = `<p class="now"><span class="live">Guardian</span> ${d.now}</p>`;
-  else if (s.drop && low >= s.trigger && (d || s.drop < 180)) next = `<p class="muted">${d ? "The" : "Another visitor's"} price drop ends in ${minutes(s.drop)}. Then borrow to health 1.40 and start ${d ? "a new one" : "yours"}.</p>`;
-  // Someone else dropped the price before this loan was opened: same loan as at the live price, health 1.40 × 0.76.
-  else if (s.drop && low >= s.trigger) next = `<div class="row"><button class="btn danger" id="join">Join this price drop</button><span class="muted">Another visitor already dropped the price. Borrow up to health ${(1.4 * DROP).toFixed(2)} (1.40 at the live price), the guardian does the rest. Your wallet signs the loan.</span></div>`;
-  else if (low >= s.trigger) next = `<p class="muted">XLM −24 % would leave you at health ${low.toFixed(2)}: no rescue needed. Borrow to health 1.40 first to see one.</p>`;
   else if (low <= 1.01) next = `<p class="muted">XLM −24 % would bring you to health ${low.toFixed(2)}, too low to rescue. Repay or deposit first, up to health 1.40.</p>`;
-  else next = `<div class="row"><button class="btn danger" id="sleep">Simulate a price drop</button><span class="muted">XLM −24 % for 10 minutes, on testnet. Nothing to sign.</span></div>`;
+  else next = `<div class="row"><button class="btn danger" id="sleep">Simulate a price drop</button><span class="muted">XLM −24 % for 10 minutes, on testnet. ${low < s.trigger ? "Nothing to sign." : "Your loan is too safe to need a rescue: you first borrow a little more (one signature)."}</span></div>`;
   el.innerHTML = `<h3>Sleep test</h3>
-    ${d ? `<ol>${d.lines.map((x) => `<li><time>${x.at.toTimeString().slice(0, 8)}</time><span>${x.text}${x.tx ? ` <a href="https://stellar.expert/explorer/testnet/tx/${x.tx}" target="_blank" rel="noopener">transaction ↗</a>` : ""}</span></li>`).join("")}</ol>` : `<p>Drop the price, keep this page open and touch nothing. The guardian finds a rescuer for your loan in about a minute.</p>`}
+    ${d ? `<ol>${d.lines.map((x) => `<li><time>${x.at.toTimeString().slice(0, 8)}</time><span>${x.text}${x.tx ? ` <a href="https://stellar.expert/explorer/testnet/tx/${x.tx}" target="_blank" rel="noopener">transaction ↗</a>` : ""}</span></li>`).join("")}</ol>` : `<p>Drop the price, keep this page open and touch nothing. The guardian finds a rescuer for your loan in one or two minutes.</p>`}
     ${next}`;
   const watch = () => sleepTest(l, s, openPledges, () => renderTrial(last?.loans.find((x) => x.id === l.id) ?? l, last ?? s), () => void refresh());
   const b = document.getElementById("sleep");
-  if (b) b.onclick = () => act("Dropping the XLM price", watch);
-  const j = document.getElementById("join");
-  if (j) j.onclick = () => act("Joining the price drop", async () => {
-    // The drop may have just ended: then this is a plain loan at 1.40 and a new drop.
-    await borrowTo!((await dropLeft()) ? 1.4 * DROP : 1.4);
+  // One button for every case: a drop may already run (another visitor's), and the loan may be too safe to need a rescue.
+  if (b) b.onclick = () => act("Dropping the XLM price", async () => {
+    const left = await dropLeft();
+    if (left && left < 150) throw new Error(`a price drop is ending. Try again in ${minutes(left)}`);
+    const now = await health(l.id);
+    if (now && (Number(now.hf) / ONE) * (left ? 1 : DROP) >= s.trigger) await borrowTo!(left ? 1.4 * DROP : 1.4); // 1.40 at the live price
     await watch();
   });
 }
