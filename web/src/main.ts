@@ -767,12 +767,11 @@ async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promis
 
 async function createWallet(then = "loan") {
   await ensureFeePayer();
-  // Keep the passkey on this device when it can: otherwise the browser may send it to a phone, and every later
-  // signature asks for that phone over Bluetooth.
-  const here = await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(() => false);
+  // No authenticatorAttachment: the browser and its user choose where the passkey is kept (this device, a
+  // password manager, a phone, a security key).
   const created = await passkey("create", () =>
     kit.createWallet("NeverLiq", `NeverLiq ${new Date().toISOString().slice(0, 16)}`, {
-      authenticatorSelection: { residentKey: "required", userVerification: "preferred", ...(here ? { authenticatorAttachment: "platform" as const } : {}) },
+      authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
     }),
   );
   const res = await submitXdr(created.signedTx);

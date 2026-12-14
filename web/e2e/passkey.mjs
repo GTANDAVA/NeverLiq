@@ -40,7 +40,7 @@ try {
 
   await page.click("#create");
   await toast(/done ✓/);
-  assert.equal(asked.find((a) => a.create).create.authenticatorAttachment, "platform", "the passkey stays on this device");
+  assert.equal(asked.find((a) => a.create).create.authenticatorAttachment, undefined, "the browser chooses where the passkey is kept");
   const gets = asked.filter((a) => "get" in a);
   assert.equal(gets.length, 1, "two windows in all: create, then one signature");
   assert.deepEqual(gets[0].transports, ["internal"], "the key is asked for on this device, not on a phone");
