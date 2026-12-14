@@ -124,7 +124,7 @@ th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: u
 td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; font-variant-numeric: tabular-nums; }
 tr:last-child td { border-bottom: 0; }
 td small { display: block; color: var(--muted); font-size: 12.5px; }
-td.act { text-align: right; }
+td.act { text-align: right; } td.act a { white-space: nowrap; }
 td.act .btn { margin: 2px 0; white-space: normal; text-align: center; }
 .asset > div { white-space: normal; }
 .asset { display: flex; align-items: center; gap: 10px; font-weight: 600; white-space: nowrap; }
@@ -135,7 +135,7 @@ td.act .btn { margin: 2px 0; white-space: normal; text-align: center; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
 .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .s-safe { color: var(--safe); } .s-watch { color: var(--watch); } .s-danger { color: var(--danger); }
-.tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--muted); font-weight: 600; }
+.tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--muted); font-weight: 600; white-space: nowrap; }
 
 /* Health gauge: red under 1.10 (rescue), green from 1.20; the marker is this loan. */
 .gauge { min-width: 120px; }
