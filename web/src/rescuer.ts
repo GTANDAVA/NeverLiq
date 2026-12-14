@@ -1,7 +1,7 @@
 // "Become a rescuer": the rescuer's point of view. Rescue now with their own wallet, or lock USDC and sleep.
 import { NL, ONE, build, ensureFeePayer, fmt, read, server, submitAssembled } from "./chain";
 import { acceptTokens, connectFreighter, freighterCall } from "./freighter";
-import { escrowCost, openPledge, pledgeFee } from "./pledges";
+import { escrowCost, openPledge } from "./pledges";
 import type { Loan, State } from "./main";
 
 type Deps = {
@@ -118,7 +118,7 @@ function paintLive() {
     const fee = a.fee + steps * a.step > a.cap ? a.cap : a.fee + steps * a.step;
     const gain = `${fmt((a.debt * fee) / BigInt(ONE), a.dec)} ${a.unit}`;
     el.querySelector("[data-gain]")!.textContent = `+${gain}`;
-    el.querySelector("[data-fee]")!.textContent = `${pct(fee)}, rising`;
+    el.querySelector("[data-fee]")!.textContent = `${pct(fee)}, ${fee < a.cap ? "rising" : "the maximum"}`;
     const b = el.querySelector<HTMLButtonElement>("[data-offer]")!;
     if (account()) b.textContent = `Rescue, earn ${gain}`;
   }
@@ -132,6 +132,11 @@ function renderOffers(s: State) {
   OPEN.clear();
   LIVE.clear();
   for (const l of offers) OPEN.set(l.id, l);
+  // Where the rescuer is: before the auction, or in it (they may rescue at any moment).
+  const running = offers.some((l) => l.q);
+  $("path").hidden = !offers.length;
+  $("path").innerHTML = ["Start the auction", "Watch your reward grow", "Rescue when it suits you"]
+    .map((t, i) => `<li class="${running ? (i ? "now" : "done") : i ? "" : "now"}"><span>${i + 1}</span>${t}</li>`).join("");
   $("offers").innerHTML = offers.length
     ? offers.map((l) => {
         const p = d.pools[l.pool];
@@ -140,15 +145,12 @@ function renderOffers(s: State) {
         if (!l.q) return `<div class="offer">${name}<span class="muted grow">At risk. Start the auction: your reward begins at 0 % and grows every 5 seconds.</span><button class="btn primary" data-offer-open="${l.id}">Start the auction</button></div>`;
         const debt = BigInt(l.q.debt_repaid), fee = BigInt(l.q.fee);
         LIVE.set(l.id, { debt, fee, cap: BigInt(l.q.fee_cap), step: s.step, at: Date.now(), dec, unit: p.debt });
-        // Who may take it first: the cheapest pledge big enough, else the Vault (USDC loans only).
-        const pledge = l.pool === "C" ? undefined : s.pledges.filter((x) => x.capacity >= debt).map((x) => pledgeFee(x, debt)).sort((a, b) => Number(a - b))[0];
-        const rival = l.pool === "C" ? "" : pledge !== undefined && pledge < s.vaultMin ? `a pledge can take it from ${pct(pledge)}` : `the Vault can take it from ${pct(s.vaultMin)}`;
         return `<div class="offer" data-live="${l.id}">${name}
           <div class="stat"><small>You pay</small><b>${fmt(debt, dec)} ${p.debt}</b></div>
           <div class="stat"><small>You receive</small><b>${fmt(l.q.collateral_out)} ${p.coll}</b></div>
           <div class="stat"><small>Your reward</small><b class="s-safe" data-gain></b><small data-fee></small></div>
           <button class="btn good" data-offer="${l.id}">${me ? "Rescue" : CONNECT}</button>
-          <p class="hint">Wait to earn more, or click before someone else${rival ? `: ${rival}` : ""}.</p></div>`;
+          <p class="hint"><b>${me ? "You can rescue now." : "Connect a wallet, then rescue when you want."}</b> ${fee < BigInt(l.q.fee_cap) ? `Your reward grows every 5 seconds, up to ${pct(BigInt(l.q.fee_cap))}.` : "Your reward is at its maximum."} Wait too long, and someone else takes it.</p></div>`;
       }).join("")
     : unread
     ? `<div class="empty"><b>Reading the loans…</b><span class="muted">${unread} of ${s.loans.length} not read yet. The page tries again every 10 seconds.</span></div>`
@@ -210,7 +212,6 @@ async function renderLocked(s: State) {
     d.act("Taking your pledge back", () => d.explain(d.errors.pledge, () => call(NL.PLEDGE_DESK, "cancel", { escrow: b.dataset.unpledge })))));
   $("v-in").textContent = me ? "Lock in the Vault" : CONNECT;
   $("p-in").textContent = me ? "Lock a pledge" : CONNECT;
-  $("v-min").textContent = pct(s.vaultMin);
 
   const done = (s.yields.rescues ?? []).filter((r) => r.rescuer === me).reverse();
   $("r-history").hidden = !done.length;
@@ -223,19 +224,43 @@ async function renderLocked(s: State) {
   }).join("")}</table>`;
 }
 
-/** Trustless Work's fee, in plain figures for the amount typed: from which rescue the backer earns money. */
-function paintPledgeCost() {
-  const amount = input("p-amount"), fee = input("p-fee") / 100n;
-  if (amount <= 0n || fee <= 0n) return void ($("p-cost").textContent = "");
-  const cost = escrowCost(amount);
-  $("p-cost").textContent = `Escrow cost: $${fmt(cost)}. You make a profit if your pledge rescues $${fmt((cost * BigInt(ONE)) / fee, 0)} or more. Below that, you can lose up to $${fmt(cost)}.`;
+/** The last state read, to redo the two examples while the rescuer types. */
+let seen: State | undefined;
+
+/** Vault or pledge: the same lines on both sides, with what each would earn on a rescue of the amount typed. */
+function paintChoice() {
+  if (!seen) return;
+  const one = BigInt(ONE), { vaultMin, vault } = seen;
+  const rows = (list: [string, string][]) => list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  const example = (rescue: bigint, gain: bigint, when: string) =>
+    `<span>Example: a rescue of $${fmt(rescue, 0)}</span><b class="${gain < 0n ? "s-danger" : "s-safe"}">${gain < 0n ? "−" : "+"}$${fmt(gain < 0n ? -gain : gain)}</b><span>${when}</span>`;
+
+  const v = input("v-amount");
+  $("v-facts").innerHTML = rows([
+    ["Reward", "Shared between depositors"],
+    ["Steps in", `Last, from ${pct(vaultMin)}`],
+    ["Works for", "Many rescues"],
+    ["Cost", "None"],
+  ]);
+  // One rescue takes at most half of the pot.
+  const pot = vault.value + v, half = (vault.usdc + v) / 2n, size = v < half ? v : half;
+  $("v-example").innerHTML = v > 0n ? example(size, (((size * vaultMin) / one) * v) / pot, "each time") : "";
+
+  const p = input("p-amount"), fee = input("p-fee") / 100n, cost = escrowCost(p > 0n ? p : 0n);
+  const even = fee > 0n ? (cost * one) / fee : 0n;
+  $("p-facts").innerHTML = rows([
+    ["Reward", "100 % for you"],
+    ["Steps in", fee < vaultMin ? `First, from ${pct(fee)}` : `After the Vault, from ${pct(fee)}`],
+    ["Works for", "One rescue"],
+    ["Cost", p > 0n && fee > 0n ? `$${fmt(cost)}, so you profit from a rescue of $${fmt(even, 0)}` : "0.3 % of the amount"],
+  ]);
+  $("p-example").innerHTML = p > 0n && fee > 0n ? example(p - cost, ((p - cost) * fee) / one - cost, "once") : "";
 }
 
 export function setupRescuer(deps: Deps) {
   d = deps;
   setInterval(paintLive, 1000);
-  $("p-amount").oninput = $("p-fee").oninput = paintPledgeCost;
-  paintPledgeCost();
+  $("v-amount").oninput = $("p-amount").oninput = $("p-fee").oninput = paintChoice;
   $("v-in").onclick = () => needsWallet() || d.act("Locking your USDC in the Vault", async () => {
     const amount = input("v-amount"), me = account()!;
     if (amount <= 0n) throw new Error("type an amount");
@@ -252,6 +277,8 @@ export function setupRescuer(deps: Deps) {
 }
 
 export async function renderRescuer(s: State) {
+  seen = s;
+  paintChoice();
   renderOffers(s);
   await Promise.all([renderAccount(), renderLocked(s)]);
 }

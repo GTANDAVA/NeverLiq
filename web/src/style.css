@@ -335,4 +335,12 @@ td.cost small { font-weight: 400; white-space: normal; }
 .lock .narrow input { width: 3.4rem; }
 .mine { color: var(--muted); } .mine:empty { display: none; } .mine b { color: var(--ink); }
 .compare .panel { justify-content: flex-start; }
-#p-cost { margin: 0; }
+.path { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0 0 12px; padding: 0; color: var(--muted); font-size: 13.5px; }
+.path li { display: flex; align-items: center; gap: 8px; } .path li.now { color: var(--ink); font-weight: 600; }
+.path span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font: 700 11px var(--mono); }
+.path .now span { background: var(--yellow); border-color: var(--yellow); color: var(--on-yellow); } .path .done span { border-color: var(--safe); color: var(--safe); }
+.offer .hint b { color: var(--ink); }
+.facts { margin: 0; font-size: 13.5px; } .facts div { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-top: 1px solid var(--line); }
+.facts dt { color: var(--muted); flex: none; } .facts dd { margin: 0; text-align: right; font-weight: 600; }
+.example { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--muted); font-size: 13px; } .example:empty { display: none; }
+.example b { font-size: 17px; font-variant-numeric: tabular-nums; }

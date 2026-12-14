@@ -67,6 +67,16 @@ try {
   await page.waitForSelector("#offers .empty b", { timeout: 60_000 });
   log(`before: ${await text("#offers")}`);
   assert.match(await text("#v-in"), /Connect a wallet first/);
+  log(`Vault: ${await text("#v-facts")} | ${await text("#v-example")}`);
+  log(`pledge: ${await text("#p-facts")} | ${await text("#p-example")}`);
+  assert.match(await text("#p-example"), /\+\$0\.70 once/); // 99.70 × 1 % − 0.30
+  await page.fill("#p-amount", "500");
+  await page.fill("#p-fee", "3");
+  assert.match(await text("#p-example"), /\+\$13\.46 once/); // 498.50 × 3 % − 1.50
+  assert.match(await text("#p-facts"), /After the Vault, from 3\.00 %/);
+  await page.fill("#p-amount", "100");
+  await page.fill("#p-fee", "1");
+  assert.equal(await page.locator("#path").isVisible(), false);
   await page.click("#v-in"); // leads to the wallet choice, sends nothing
   assert.equal(await page.locator("#toast").isVisible(), false);
   await step("Connect", mode === "freighter" ? "#r-freighter" : "#r-passkey");
@@ -91,6 +101,8 @@ try {
   await page.waitForSelector("[data-offer]", { timeout: 60_000 });
   log(`offer: ${await text(".offer:has([data-offer])")}`);
   if (out) await page.screenshot({ path: `${out}/rescuer-${mode}-offer.png`, fullPage: true });
+  assert.match(await text(".offer .hint"), /^You can rescue now\./);
+  assert.equal(await page.locator("#path .now").count(), 2);
   const gain = () => page.locator(".offer:has([data-offer]) [data-fee]").innerText().then(parseFloat);
   const before = await gain();
   await page.waitForTimeout(7000);

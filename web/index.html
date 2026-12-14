@@ -227,6 +227,7 @@
             <div class="panel" id="rescuer"></div>
             <div>
               <h2>Rescue now</h2>
+              <ol class="path" id="path" hidden></ol>
               <div class="offers" id="offers"><p class="empty muted">Reading the loans…</p></div>
               <p class="subline after">You choose, you click. First come, first served. The collateral's price can move until you sell it.</p>
             </div>
@@ -234,22 +235,25 @@
               <h2>Or lock USDC and sleep</h2>
               <div class="compare">
                 <div class="panel">
-                  <h3>Rescue Vault <span class="tag">shared</span></h3>
-                  <p class="muted">Your USDC joins the common pot. It steps in from <span id="v-min">2 %</span>, last. Rewards are shared between depositors.</p>
+                  <h3>Keep it simple <span class="tag">Rescue Vault</span></h3>
+                  <p class="muted">Join the common pot. Nothing to set.</p>
+                  <dl class="facts" id="v-facts"></dl>
+                  <p class="example" id="v-example"></p>
                   <div class="row lock"><label class="field"><input id="v-amount" type="number" value="100" min="1" aria-label="USDC for the Vault" /><span>USDC</span></label><button class="btn primary" id="v-in">Lock in the Vault</button></div>
                   <div class="row mine" id="v-mine"></div>
                 </div>
                 <div class="panel">
-                  <h3>Your own pledge <span class="tag">Trustless Work</span></h3>
-                  <p class="muted">Your USDC waits in an escrow, for one rescue, at the reward you choose or more, all for you.</p>
+                  <h3>Set your terms <span class="tag">Your own pledge</span></h3>
+                  <p class="muted">Your own Trustless Work escrow, at your price.</p>
+                  <dl class="facts" id="p-facts"></dl>
+                  <p class="example" id="p-example"></p>
                   <div class="row lock"><label class="field"><input id="p-amount" type="number" value="100" min="1" aria-label="USDC for the pledge" /><span>USDC</span></label>
                     <label class="field narrow"><input id="p-fee" type="number" value="1" min="0.01" max="4.75" step="0.1" aria-label="Minimum reward in percent" /><span>% min</span></label>
                     <button class="btn primary" id="p-in">Lock a pledge</button></div>
-                  <p class="subline after" id="p-cost"></p>
                   <div class="row mine" id="p-mine"></div>
                 </div>
               </div>
-              <p class="subline after">Locked money earns nothing while it waits. Contracts not audited: testnet only.</p>
+              <p class="subline after">Both: you receive the loan's collateral (XLM or CETES), whose price can fall, and locked money earns nothing while it waits. Contracts not audited: testnet only.</p>
             </div>
             <div id="r-history" hidden><h2>Your rescues</h2><div class="tbl" id="r-list"></div></div>
           </section>
