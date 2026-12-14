@@ -1,6 +1,6 @@
 // "Become a rescuer": the rescuer's point of view. Rescue now with their own wallet, or lock USDC and sleep.
 import { NL, ONE, build, ensureFeePayer, fmt, read, server, submitAssembled } from "./chain";
-import { acceptTokens, connectFreighter, freighterCall } from "./freighter";
+import { acceptTokens, connectVarial, varialCall } from "./varial";
 import { escrowCost, openPledge } from "./pledges";
 import type { Loan, State } from "./main";
 
@@ -22,28 +22,28 @@ let d: Deps;
 const $ = (id: string) => document.getElementById(id)!;
 const input = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value || 0) * ONE));
 const pct = (v: bigint) => `${fmt(v * 100n)} %`;
-const FREIGHTER = "neverliq:freighter";
+const VARIAL = "neverliq:varial";
 
 // ---------------------------------------------------------------- the rescuer's account
 
-let freighter: string | undefined = localStorage.getItem(FREIGHTER) ?? undefined;
-const account = () => freighter ?? d.passkey();
+let varial: string | undefined = localStorage.getItem(VARIAL) ?? undefined;
+const account = () => varial ?? d.passkey();
 
-/** A call authorized by the rescuer: Freighter or the passkey wallet. */
+/** A call authorized by the rescuer: Varial or the passkey wallet. */
 const call = (id: string, fn: string, args: Record<string, unknown>) =>
-  freighter ? freighterCall(freighter, id, fn, args) : d.passkeyCall(id, fn, args);
+  varial ? varialCall(varial, id, fn, args) : d.passkeyCall(id, fn, args);
 
 const balance = (token: string, id: string) => read(token, "balance", { id }).then(BigInt).catch(() => 0n);
 
-async function useFreighter() {
-  freighter = await connectFreighter();
-  localStorage.setItem(FREIGHTER, freighter);
+async function useVarial() {
+  varial = await connectVarial();
+  localStorage.setItem(VARIAL, varial);
 }
 
 async function getTestUsdc() {
   const me = account()!;
   await ensureFeePayer();
-  if (freighter) await acceptTokens(freighter);
+  if (varial) await acceptTokens(varial);
   await d.explain({ 1: "this wallet already received its test USDC" }, async () =>
     submitAssembled(await build(NL.USDC_TAP, "drip", { to: me })));
 }
@@ -81,7 +81,7 @@ async function start(l: Loan) {
 async function allowPayment(l: Loan, me: string) {
   const token = l.pool === "C" ? NL.XBTC : NL.USDC;
   const unit = d.pools[l.pool].debt;
-  if (freighter) await acceptTokens(freighter);
+  if (varial) await acceptTokens(varial);
   const q = await read(NL.ENGINE, "quote", { shield: l.id });
   const debt = BigInt(q.debt_repaid);
   const have = await balance(token, me);
@@ -167,9 +167,9 @@ async function renderAccount() {
   const el = $("rescuer");
   if (!me) {
     el.innerHTML = `<div class="empty"><b>Choose your wallet</b><span class="muted">No sign-up. Testnet only, free test money.</span>
-      <div class="row"><button class="btn primary" id="r-passkey">Passkey wallet</button><button class="btn" id="r-freighter">Freighter</button></div></div>`;
+      <div class="row"><button class="btn primary" id="r-passkey">Passkey wallet</button><button class="btn" id="r-varial" title="The Stellar browser extension, formerly Freighter">Varial</button></div></div>`;
     $("r-passkey").onclick = () => d.act("Connecting your passkey wallet", d.openPasskey);
-    $("r-freighter").onclick = () => d.act("Connecting Freighter", useFreighter);
+    $("r-varial").onclick = () => d.act("Connecting Varial", useVarial);
     return;
   }
   const [usdc, xbtc, xlm, got] = await Promise.all([
@@ -177,7 +177,7 @@ async function renderAccount() {
     read<boolean>(NL.USDC_TAP, "claimed", { to: me }).catch(() => true),
   ]);
   if (account() !== me) return;
-  el.innerHTML = `<h3>${freighter ? "Freighter" : "Passkey wallet"} <span class="tag">rescuer</span></h3>
+  el.innerHTML = `<h3>${varial ? "Varial" : "Passkey wallet"} <span class="tag">rescuer</span></h3>
     <div class="grid">
       <div class="stat"><small>Address</small><b>${d.link(me)}</b></div>
       <div class="stat"><small>USDC</small><b id="r-usdc">${fmt(usdc)}</b></div>
@@ -185,12 +185,12 @@ async function renderAccount() {
       ${xbtc > 0n ? `<div class="stat"><small>xBTC</small><b>${fmt(xbtc, 6)}</b></div>` : ""}
     </div>
     <div class="row">${got ? "" : `<button class="btn primary" id="r-tap">Get 1,000 test USDC</button>`}
-      <button class="btn" id="r-switch">${freighter ? "Leave Freighter" : "Use Freighter instead"}</button></div>`;
+      <button class="btn" id="r-switch">${varial ? "Leave Varial" : "Use Varial instead"}</button></div>`;
   document.getElementById("r-tap")?.addEventListener("click", () => void d.act("Sending 1,000 test USDC", getTestUsdc));
   $("r-switch").onclick = () =>
-    freighter
-      ? d.act("Leaving Freighter", async () => { freighter = undefined; localStorage.removeItem(FREIGHTER); })
-      : d.act("Connecting Freighter", useFreighter);
+    varial
+      ? d.act("Leaving Varial", async () => { varial = undefined; localStorage.removeItem(VARIAL); })
+      : d.act("Connecting Varial", useVarial);
 }
 
 async function renderLocked(s: State) {
@@ -203,7 +203,7 @@ async function renderLocked(s: State) {
     : "";
   const out = document.getElementById("v-out");
   if (out) out.onclick = () => d.act("Taking your Vault share back", async () => {
-    if (freighter) await acceptTokens(freighter);
+    if (varial) await acceptTokens(varial);
     await d.explain(d.errors.vault, () => call(NL.VAULT, "withdraw", { to: me, shares }));
   });
   const mine = s.pledges.filter((p) => p.backer === me);

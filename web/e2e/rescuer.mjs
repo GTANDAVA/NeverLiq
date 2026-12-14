@@ -1,6 +1,6 @@
 // The rescuer's whole path on testnet, with the two wallets.
-//   dev server on 5179, then: node e2e/rescuer.mjs [passkey|freighter] [folder for screenshots]
-// Passkey: WebAuthn virtual authenticator. Freighter: the extension is simulated (same messages, a real
+//   dev server on 5179, then: node e2e/rescuer.mjs [passkey|varial] [folder for screenshots]
+// Passkey: WebAuthn virtual authenticator. Varial: the extension is simulated (same messages, a real
 // testnet key made for the test), so the site's code and the transactions are the real ones.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -22,7 +22,7 @@ let cuts = 0;
 if (process.env.CUTS) await page.route("https://soroban-testnet.stellar.org/**", (r) =>
   Math.random() < Number(process.env.CUTS) ? (cuts++, r.abort("connectionreset")) : r.continue());
 
-if (mode === "freighter") {
+if (mode === "varial") {
   const key = Keypair.random();
   await page.exposeFunction("__sign", (xdr) => {
     signatures++;
@@ -79,7 +79,7 @@ try {
   assert.equal(await page.locator("#path").isVisible(), false);
   await page.click("#v-in"); // leads to the wallet choice, sends nothing
   assert.equal(await page.locator("#toast").isVisible(), false);
-  await step("Connect", mode === "freighter" ? "#r-freighter" : "#r-passkey");
+  await step("Connect", mode === "varial" ? "#r-varial" : "#r-passkey");
   assert.ok(await page.locator('[data-page="rescuer"]').isVisible(), "stays on the rescuer page");
   await step("Get test USDC", "#r-tap");
   assert.equal(await text("#r-usdc"), "1,000.00");
@@ -113,7 +113,7 @@ try {
   log(`my rescues: ${await text("#r-list tr:nth-child(2)")}`);
   log(`account: ${await text("#rescuer .grid")}`);
   if (process.env.CUTS) log(`network cuts survived: ${cuts}`);
-  if (mode === "freighter") log(`Freighter signatures: ${signatures}`);
+  if (mode === "varial") log(`Varial signatures: ${signatures}`);
   if (out) await page.screenshot({ path: `${out}/rescuer-${mode}-done.png`, fullPage: true });
 } catch (e) {
   log(`FAILED: ${e.message}`);

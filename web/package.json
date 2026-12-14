@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "13.3.0",
-    "@stellar/freighter-api": "^6.0.1",
     "@stellar/stellar-sdk": "^16.4.1",
+    "@stellar/varial-sdk": "^7.0.0",
     "buffer": "^6.0.3",
     "passkey-kit": "^0.20.1"
   },

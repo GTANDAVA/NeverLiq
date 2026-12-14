@@ -1,22 +1,22 @@
-// Freighter: the browser extension many Stellar users already have. Used on "Become a rescuer" only;
-// the borrower's wallet stays the passkey smart wallet. Freighter pays its own network fees.
-import { getAddress, getNetworkDetails, isConnected, requestAccess, signTransaction } from "@stellar/freighter-api";
+// Varial (Freighter until October 2026): the browser extension many Stellar users already have. Used on "Become a rescuer" only;
+// the borrower's wallet stays the passkey smart wallet. Varial pays its own network fees.
+import { getAddress, getNetworkDetails, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { Asset, BASE_FEE, Operation, TransactionBuilder, type contract } from "@stellar/stellar-sdk";
 import { NL, PASSPHRASE, build, prepare, send, server } from "./chain";
 
 const fail = (e: { message: string } | undefined) => {
-  if (e) throw new Error(/declin|reject/i.test(e.message) ? "refused in Freighter" : `Freighter: ${e.message}`);
+  if (e) throw new Error(/declin|reject/i.test(e.message) ? "refused in Varial" : `Varial: ${e.message}`);
 };
 
 async function onTestnet() {
   const n = await getNetworkDetails();
   fail(n.error);
-  if (n.networkPassphrase !== PASSPHRASE) throw new Error("switch Freighter to Test Net, then try again");
+  if (n.networkPassphrase !== PASSPHRASE) throw new Error("switch Varial to Test Net, then try again");
 }
 
-/** Ask Freighter for the user's address. */
-export async function connectFreighter(): Promise<string> {
-  if (!(await isConnected()).isConnected) throw new Error("Freighter is not installed in this browser (freighter.app)");
+/** Ask Varial for the user's address. */
+export async function connectVarial(): Promise<string> {
+  if (!(await isConnected()).isConnected) throw new Error("Varial is not installed in this browser (varialwallet.com)");
   const r = await requestAccess();
   fail(r.error);
   await onTestnet();
@@ -26,14 +26,14 @@ export async function connectFreighter(): Promise<string> {
 async function signAndSend(tx: { toXDR(): string }, address: string) {
   await onTestnet();
   const now = await getAddress();
-  if (now.address && now.address !== address) throw new Error("Freighter is on another account: switch it back or connect again");
+  if (now.address && now.address !== address) throw new Error("Varial is on another account: switch it back or connect again");
   const s = await signTransaction(tx.toXDR(), { networkPassphrase: PASSPHRASE, address });
   fail(s.error);
   return send(TransactionBuilder.fromXDR(s.signedTxXdr, PASSPHRASE));
 }
 
-/** One contract call, signed and paid by the Freighter account. */
-export async function freighterCall(address: string, contractId: string, fn: string, args: Record<string, unknown>) {
+/** One contract call, signed and paid by the Varial account. */
+export async function varialCall(address: string, contractId: string, fn: string, args: Record<string, unknown>) {
   const draft = (await build(contractId, fn, args)) as contract.AssembledTransaction<any>;
   const { func } = draft.built!.operations[0] as Operation.InvokeHostFunction;
   const raw = new TransactionBuilder(await server.getAccount(address), { fee: BASE_FEE, networkPassphrase: PASSPHRASE })
