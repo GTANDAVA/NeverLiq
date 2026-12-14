@@ -228,7 +228,7 @@ function paintPledgeCost() {
   const amount = input("p-amount"), fee = input("p-fee") / 100n;
   if (amount <= 0n || fee <= 0n) return void ($("p-cost").textContent = "");
   const cost = escrowCost(amount);
-  $("p-cost").textContent = `Trustless Work keeps 0.3 %: $${fmt(cost)}. At ${pct(fee)}, you earn money on a rescue of $${fmt((cost * BigInt(ONE)) / fee, 0)} or more. Our guardian skips smaller ones; the contract itself only checks your minimum reward.`;
+  $("p-cost").textContent = `Escrow cost: $${fmt(cost)}. You make a profit if your pledge rescues $${fmt((cost * BigInt(ONE)) / fee, 0)} or more. Below that, you can lose up to $${fmt(cost)}.`;
 }
 
 export function setupRescuer(deps: Deps) {
