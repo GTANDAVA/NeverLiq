@@ -24,7 +24,7 @@ So the position is opened **through a NeverLiq Shield account**: a small
 contract owned by the user. The Shield account is the Blend `from`. It obeys two
 parties only:
 
-- **the owner** (the user, via passkey smart wallet or Varial (formerly Freighter)): full control;
+- **the owner** (the user, via passkey smart wallet or Varial, ex-Freighter): full control;
 - **the NeverLiq rescue engine**: one narrow right, `rescue()`, allowed only when
   the position is at risk, and capped.
 
@@ -244,7 +244,7 @@ rescue happening before the liquidation.
     Why: at 1 % the Vault always came before a 1 % pledge, and a pledge loses money when its fee is
     under Trustless Work's 0.3 % of the whole escrow.
   - `robots/guardian.mjs`: opens auctions, uses pledges, then the Vault; 10 tests of its rules.
-  - Page "Become a rescuer": passkey wallet or Varial; direct rescue (`approve` then `accept`), Vault deposit,
+  - Page "Become a rescuer": passkey wallet or Varial (ex-Freighter); direct rescue (`approve` then `accept`), Vault deposit,
     Trustless Work pledge opened from the browser. Tested live with both wallets (Varial's extension
     simulated, real signatures and transactions): `web/e2e/rescuer.mjs`.
   - Network fee: half more than simulated, because the auction fee moves between simulation and ledger

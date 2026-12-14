@@ -1,4 +1,4 @@
-// Varial (Freighter until October 2026): the browser extension many Stellar users already have. Used on "Become a rescuer" only;
+// Varial (ex-Freighter): the browser extension many Stellar users already have. Used on "Become a rescuer" only;
 // the borrower's wallet stays the passkey smart wallet. Varial pays its own network fees.
 import { getAddress, getNetworkDetails, isConnected, requestAccess, signTransaction } from "@stellar/varial-sdk";
 import { Asset, BASE_FEE, Operation, TransactionBuilder, type contract } from "@stellar/stellar-sdk";
@@ -16,7 +16,7 @@ async function onTestnet() {
 
 /** Ask Varial for the user's address. */
 export async function connectVarial(): Promise<string> {
-  if (!(await isConnected()).isConnected) throw new Error("Varial is not installed in this browser (varialwallet.com)");
+  if (!(await isConnected()).isConnected) throw new Error("Varial (ex-Freighter) is not installed in this browser. Get it on varialwallet.com");
   const r = await requestAccess();
   fail(r.error);
   await onTestnet();

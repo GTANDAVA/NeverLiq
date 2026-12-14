@@ -1,6 +1,6 @@
 // The rescuer's whole path on testnet, with the two wallets.
 //   dev server on 5179, then: node e2e/rescuer.mjs [passkey|varial] [folder for screenshots]
-// Passkey: WebAuthn virtual authenticator. Varial: the extension is simulated (same messages, a real
+// Passkey: WebAuthn virtual authenticator. Varial (ex-Freighter): the extension is simulated (same messages, a real
 // testnet key made for the test), so the site's code and the transactions are the real ones.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -79,7 +79,7 @@ try {
   assert.equal(await page.locator("#path").isVisible(), false);
   await page.click("#v-in"); // leads to the wallet choice, sends nothing
   assert.equal(await page.locator("#toast").isVisible(), false);
-  await step("Connect", mode === "varial" ? "#r-varial" : "#r-passkey");
+  await step("Connect", mode === "varial" ? "#varial-in" : "#r-passkey");
   assert.ok(await page.locator('[data-page="rescuer"]').isVisible(), "stays on the rescuer page");
   await step("Get test USDC", "#r-tap");
   assert.equal(await text("#r-usdc"), "1,000.00");

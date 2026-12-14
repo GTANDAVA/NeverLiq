@@ -35,9 +35,17 @@ const call = (id: string, fn: string, args: Record<string, unknown>) =>
 
 const balance = (token: string, id: string) => read(token, "balance", { id }).then(BigInt).catch(() => 0n);
 
-async function useVarial() {
+/** The Varial account in use, if any (also shown in the top bar). */
+export const varialAccount = () => varial;
+
+export async function useVarial() {
   varial = await connectVarial();
   localStorage.setItem(VARIAL, varial);
+}
+
+export function leaveVarial() {
+  varial = undefined;
+  localStorage.removeItem(VARIAL);
 }
 
 async function getTestUsdc() {
@@ -167,7 +175,7 @@ async function renderAccount() {
   const el = $("rescuer");
   if (!me) {
     el.innerHTML = `<div class="empty"><b>Choose your wallet</b><span class="muted">No sign-up. Testnet only, free test money.</span>
-      <div class="row"><button class="btn primary" id="r-passkey">Passkey wallet</button><button class="btn" id="r-varial" title="The Stellar browser extension, formerly Freighter">Varial</button></div></div>`;
+      <div class="row"><button class="btn primary" id="r-passkey">Passkey wallet</button><button class="btn" id="r-varial" title="The Stellar browser extension">Varial (ex-Freighter)</button></div></div>`;
     $("r-passkey").onclick = () => d.act("Connecting your passkey wallet", d.openPasskey);
     $("r-varial").onclick = () => d.act("Connecting Varial", useVarial);
     return;
@@ -177,7 +185,7 @@ async function renderAccount() {
     read<boolean>(NL.USDC_TAP, "claimed", { to: me }).catch(() => true),
   ]);
   if (account() !== me) return;
-  el.innerHTML = `<h3>${varial ? "Varial" : "Passkey wallet"} <span class="tag">rescuer</span></h3>
+  el.innerHTML = `<h3>${varial ? "Varial (ex-Freighter)" : "Passkey wallet"} <span class="tag">rescuer</span></h3>
     <div class="grid">
       <div class="stat"><small>Address</small><b>${d.link(me)}</b></div>
       <div class="stat"><small>USDC</small><b id="r-usdc">${fmt(usdc)}</b></div>
@@ -185,11 +193,11 @@ async function renderAccount() {
       ${xbtc > 0n ? `<div class="stat"><small>xBTC</small><b>${fmt(xbtc, 6)}</b></div>` : ""}
     </div>
     <div class="row">${got ? "" : `<button class="btn primary" id="r-tap">Get 1,000 test USDC</button>`}
-      <button class="btn" id="r-switch">${varial ? "Leave Varial" : "Use Varial instead"}</button></div>`;
+      <button class="btn" id="r-switch">${varial ? "Leave Varial" : "Use Varial (ex-Freighter) instead"}</button></div>`;
   document.getElementById("r-tap")?.addEventListener("click", () => void d.act("Sending 1,000 test USDC", getTestUsdc));
   $("r-switch").onclick = () =>
     varial
-      ? d.act("Leaving Varial", async () => { varial = undefined; localStorage.removeItem(VARIAL); })
+      ? d.act("Leaving Varial", async () => leaveVarial())
       : d.act("Connecting Varial", useVarial);
 }
 

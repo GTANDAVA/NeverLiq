@@ -11,7 +11,7 @@ import {
 import { setStoryRates, setupDiscover } from "./discover";
 import { proofs } from "./proofs";
 import { pledgeFee, type Pledge } from "./pledges";
-import { renderRescuer, setupRescuer } from "./rescuer";
+import { leaveVarial, renderRescuer, setupRescuer, useVarial, varialAccount } from "./rescuer";
 import { blendPage, realPools, refreshRealPools } from "./mainnet";
 import { blendRates, rescueHistory, firstDeposit, feeEarned, realizedApr, toApy, type Rates, type Rescue } from "./yields";
 
@@ -382,21 +382,39 @@ async function recallWallet() {
 
 function renderWalletBar() {
   const el = $("walletbar");
+  const varial = varialAccount();
+  // Varial rescues; borrowing needs the passkey wallet. So both can be connected.
+  const varialPart = varial
+    ? `<a class="wallet" id="varial-on" href="${explorer(varial)}" target="_blank" rel="noopener" title="Varial (ex-Freighter), your rescuer's wallet, on stellar.expert"><span class="dot v"></span>${short(varial)}</a>
+       <button class="round" id="varial-out" title="Disconnect Varial" aria-label="Disconnect Varial"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>`
+    : wallet ? "" : `<button class="wallet plain" id="varial-in" title="Varial (ex-Freighter), the Stellar browser extension: to rescue loans">Connect Varial</button>`;
+  const wireVarial = () => {
+    document.getElementById("varial-in")?.addEventListener("click", () => void act("Connecting Varial", async () => {
+      await useVarial();
+      location.hash = "rescuer"; // what this wallet is for
+    }));
+    document.getElementById("varial-out")?.addEventListener("click", () => {
+      leaveVarial();
+      refresh();
+    });
+  };
   if (!wallet) {
     // "Reconnect" only when this browser knows a wallet: a button that cannot work only gets people stuck.
     const saved = localStorage.getItem(KEY_ID);
     const title = "A Stellar smart wallet unlocked by Face ID, fingerprint or PIN";
-    el.innerHTML = saved
+    el.innerHTML = varialPart + (saved
       ? `<button class="wallet" id="create" title="${title}">New wallet</button>
          <button class="wallet cta" id="connect" title="Use the passkey wallet you created here">Reconnect</button>`
-      : `<button class="wallet cta" id="create" title="${title}">Create passkey wallet</button>`;
+      : `<button class="wallet cta" id="create" title="${title}">Create passkey wallet</button>`);
+    wireVarial();
     $("create").onclick = () => act("Creating your passkey wallet", () => createWallet(location.hash === "#rescuer" ? "rescuer" : "loan"));
     if (saved) $("connect").onclick = () => act("Connecting", connect);
     return;
   }
-  el.innerHTML = `
+  el.innerHTML = varialPart + `
     <a class="wallet" href="${explorer(wallet)}" target="_blank" rel="noopener" title="Your passkey wallet on stellar.expert"><span class="dot"></span>${short(wallet)}</a>
     <button class="round" id="logout" title="Disconnect" aria-label="Disconnect"><svg class="i" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>`;
+  wireVarial();
   $("logout").onclick = () => {
     kit.disconnect();
     wallet = undefined;

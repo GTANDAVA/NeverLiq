@@ -65,7 +65,7 @@ main { min-width: 0; padding: 14px 36px 56px; }
 .wallet { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 6px 13px 6px 6px; font: 500 13px var(--mono); white-space: nowrap; text-decoration: none; cursor: pointer; }
 .wallet .dot { width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(135deg, var(--yellow), #f28c52); flex: none; }
 .wallet.cta { background: var(--yellow); color: var(--on-yellow); border-color: var(--yellow); font-family: var(--font); font-weight: 700; padding: 8px 15px; }
-.wallet.cta .dot { display: none; }
+.wallet.cta .dot { display: none; } .wallet.plain { font-family: var(--font); font-weight: 700; padding: 8px 15px; } .wallet .dot.v { background: linear-gradient(135deg, #b9a7ff, #6b4eff); }
 .wallet:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ------------------------------------------------------------ pages */
@@ -178,7 +178,7 @@ footer a { color: var(--ink); }
   main { padding: 12px 16px 48px; }
   .top { flex-wrap: wrap; }
   .prices { order: 3; flex-basis: 100%; }
-  .walletbar { margin-left: auto; }
+  .walletbar { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   .compare { grid-template-columns: 1fr; }
   .kpi + .kpi { border-left: 0; border-top: 1px solid var(--line); }
 }
