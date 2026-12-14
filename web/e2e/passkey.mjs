@@ -1,0 +1,61 @@
+// Passkey wallet: create, reload, reconnect; and a saved passkey that is no longer on this device.
+//   dev server on 5179, then: node e2e/passkey.mjs
+import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
+
+const URL = process.env.APP_URL ?? "http://localhost:5179";
+const browser = await chromium.launch({ channel: process.env.CHANNEL ?? "msedge", headless: true });
+const page = await browser.newPage();
+const cdp = await page.context().newCDPSession(page);
+await cdp.send("WebAuthn.enable");
+const device = async () => (await cdp.send("WebAuthn.addVirtualAuthenticator", {
+  options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true },
+})).authenticatorId;
+const asked = [];
+await page.exposeFunction("__asked", (x) => asked.push(x));
+await page.addInitScript(() => {
+  const get = navigator.credentials.get.bind(navigator.credentials), create = navigator.credentials.create.bind(navigator.credentials);
+  navigator.credentials.get = (o) => (window.__asked({ get: o.publicKey.allowCredentials?.length ?? 0 }), get(o));
+  navigator.credentials.create = (o) => (window.__asked({ create: o.publicKey.authenticatorSelection }), create(o));
+});
+const toast = async (re) => {
+  for (let i = 0; i < 90; i++) {
+    const t = (await page.locator("#toast").textContent()) ?? "";
+    if (re.test(t)) return t;
+    await page.waitForTimeout(500);
+  }
+  throw new Error("toast: " + (await page.locator("#toast").textContent()));
+};
+try {
+  const id = await device();
+  await page.goto(URL);
+  await page.click("#create");
+  await toast(/done ✓/);
+  assert.equal(asked.find((a) => a.create).create.authenticatorAttachment, "platform", "the passkey stays on this device");
+  const first = await page.locator("a.wallet").innerText();
+  console.log("created", first);
+
+  await page.reload();
+  await page.click("#connect");
+  await toast(/Connecting: done ✓/);
+  assert.equal(await page.locator("a.wallet").innerText(), first);
+  console.log("reconnected after a reload");
+
+  // Greg's case: the browser remembers a passkey that this device does not have.
+  await page.evaluate(() => localStorage.removeItem("neverliq:key-here"));
+  await cdp.send("WebAuthn.clearCredentials", { authenticatorId: id });
+  await page.reload();
+  asked.length = 0;
+  await page.click("#connect");
+  const said = await toast(/Create passkey wallet|wallet in this browser/);
+  assert.equal(asked[0].get, 0, "no precise passkey is asked for, so no phone window");
+  console.log("missing passkey:", said);
+  await page.click("#create", { timeout: 20_000 });
+  await toast(/done ✓/);
+  console.log("new wallet", await page.locator("a.wallet").innerText());
+} catch (e) {
+  console.log("FAILED", e.message);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

@@ -26,6 +26,8 @@ const kit = new PasskeyKit({
 
 const $ = (id: string) => document.getElementById(id)!;
 const KEY_ID = "neverliq:key-id";
+/** The saved passkey when it was made on this device (Windows Hello, Touch ID, phone): it can be asked for directly. */
+const KEY_HERE = "neverliq:key-here";
 /** Where this browser remembers a wallet's Shield on a pool (pool A keeps its first key). */
 // The pool address is part of the key: a Shield belongs to one pool deployment.
 const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => `neverliq:shield:${w}:${p}:${{ A: NL.POOL_A, B: NL.POOL_B, C: NL.XBTC }[p].slice(-6)}`;
@@ -730,13 +732,35 @@ async function renderLoan(s: State) {
     });
 }
 
+/** Passkey errors in plain words, with the way out. */
+async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e: any) {
+    console.error(e);
+    const text = `${e?.message ?? ""} ${e?.cause?.message ?? ""}`;
+    if (what === "create" && /registration failed/i.test(text)) throw new Error("no passkey was created (window closed, or no Windows Hello, Face ID or fingerprint on this device)");
+    if (/Could not resolve a wallet/i.test(text)) throw new Error("this passkey has no NeverLiq wallet in this browser. Click \"Create passkey wallet\": it is free and takes a few seconds");
+    if (/authentication failed/i.test(text)) throw new Error("your passkey is not on this device, or the window was closed. Click \"Create passkey wallet\" to start with a new one");
+    throw e;
+  }
+}
+
 async function createWallet(then = "loan") {
   await ensureFeePayer();
-  const created = await kit.createWallet("NeverLiq", `NeverLiq ${new Date().toISOString().slice(0, 16)}`);
+  // Keep the passkey on this device when it can: otherwise the browser may send it to a phone, and every later
+  // signature asks for that phone over Bluetooth.
+  const here = await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable?.().catch(() => false);
+  const created = await passkey("create", () =>
+    kit.createWallet("NeverLiq", `NeverLiq ${new Date().toISOString().slice(0, 16)}`, {
+      authenticatorSelection: { residentKey: "required", userVerification: "preferred", ...(here ? { authenticatorAttachment: "platform" as const } : {}) },
+    }),
+  );
   const res = await submitXdr(created.signedTx);
   await kit.confirmWalletCreation(created, res.hash);
   const c = await kit.connectWallet({ keyId: created.keyIdBase64 });
   localStorage.setItem(KEY_ID, c.keyIdBase64);
+  if (here) localStorage.setItem(KEY_HERE, c.keyIdBase64);
   wallet = c.contractId;
   // Fresh wallets get test XLM right away, so the demo flows.
   await fundWallet(wallet, 5000);
@@ -744,8 +768,11 @@ async function createWallet(then = "loan") {
 }
 
 async function connect() {
-  const saved = localStorage.getItem(KEY_ID) ?? undefined;
-  const c = await kit.connectWallet(saved ? { keyId: saved } : {});
+  // Ask for one precise passkey only if we know it is on this device. Otherwise let the browser show the ones it
+  // has: asking for a missing one only opens a "use your phone" window that leads nowhere.
+  const saved = localStorage.getItem(KEY_ID);
+  const here = saved && saved === localStorage.getItem(KEY_HERE);
+  const c = await passkey("find", () => kit.connectWallet(here ? { keyId: saved } : {}));
   localStorage.setItem(KEY_ID, c.keyIdBase64);
   wallet = c.contractId;
 }
@@ -965,7 +992,7 @@ setupRescuer({
   errors: { engine: ENGINE_ERRORS, vault: VAULT_ERRORS, pledge: PLEDGE_ERRORS },
   passkey: () => wallet,
   passkeyCall: walletCall,
-  openPasskey: () => (localStorage.getItem(KEY_ID) ? connect() : createWallet("rescuer")),
+  openPasskey: () => (localStorage.getItem(KEY_HERE) ? connect() : createWallet("rescuer")),
 });
 setupShell();
 setupDemo();
