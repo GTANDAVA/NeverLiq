@@ -27,6 +27,23 @@ export const NL = __NL__;
 
 export const RPC_URL = "https://soroban-testnet.stellar.org";
 export const PASSPHRASE = Networks.TESTNET;
+
+// A short network cut must not stop a rescue: ask the RPC again (3 times) when no answer came at all.
+// Safe for sending too: it is the same signed transaction, which the network accepts only once.
+const plainFetch = globalThis.fetch.bind(globalThis);
+globalThis.fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!url.startsWith(RPC_URL) || input instanceof Request) return plainFetch(input, init);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await plainFetch(input, init);
+    } catch (e) {
+      if (attempt === 4 || init?.signal?.aborted) throw e;
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+  }
+};
+
 export const server = new rpc.Server(RPC_URL);
 
 // ---------------------------------------------------------------- fee payer

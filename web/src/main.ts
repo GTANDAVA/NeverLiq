@@ -25,9 +25,10 @@ const kit = new PasskeyKit({
 });
 
 const $ = (id: string) => document.getElementById(id)!;
-const KEY_ID = "neverliq:key-id";
+const KEY_ID = "neverliq:passkey"; // (an earlier name, "neverliq:key-id", could point at a passkey kept elsewhere)
 /** The saved passkey when it was made on this device (Windows Hello, Touch ID, phone): it can be asked for directly. */
 const KEY_HERE = "neverliq:key-here";
+if (!localStorage.getItem(KEY_ID) && localStorage.getItem(KEY_HERE)) localStorage.setItem(KEY_ID, localStorage.getItem(KEY_HERE)!);
 /** Where this browser remembers a wallet's Shield on a pool (pool A keeps its first key). */
 // The pool address is part of the key: a Shield belongs to one pool deployment.
 const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => `neverliq:shield:${w}:${p}:${{ A: NL.POOL_A, B: NL.POOL_B, C: NL.XBTC }[p].slice(-6)}`;
@@ -371,12 +372,15 @@ async function renderPrices() {
 function renderWalletBar() {
   const el = $("walletbar");
   if (!wallet) {
+    // "Reconnect" only when this browser knows a wallet: a button that cannot work only gets people stuck.
     const saved = localStorage.getItem(KEY_ID);
-    el.innerHTML = `
-      <button class="wallet" id="connect" title="Use a passkey wallet you already created">${saved ? "Reconnect" : "Connect"}</button>
-      <button class="wallet cta" id="create" title="A Stellar smart wallet unlocked by Face ID, fingerprint or PIN">Create passkey wallet</button>`;
+    const title = "A Stellar smart wallet unlocked by Face ID, fingerprint or PIN";
+    el.innerHTML = saved
+      ? `<button class="wallet" id="create" title="${title}">New wallet</button>
+         <button class="wallet cta" id="connect" title="Use the passkey wallet you created here">Reconnect</button>`
+      : `<button class="wallet cta" id="create" title="${title}">Create passkey wallet</button>`;
     $("create").onclick = () => act("Creating your passkey wallet", () => createWallet(location.hash === "#rescuer" ? "rescuer" : "loan"));
-    $("connect").onclick = () => act("Connecting", connect);
+    if (saved) $("connect").onclick = () => act("Connecting", connect);
     return;
   }
   el.innerHTML = `
@@ -740,8 +744,15 @@ async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promis
     console.error(e);
     const text = `${e?.message ?? ""} ${e?.cause?.message ?? ""}`;
     if (what === "create" && /registration failed/i.test(text)) throw new Error("no passkey was created (window closed, or no Windows Hello, Face ID or fingerprint on this device)");
-    if (/Could not resolve a wallet/i.test(text)) throw new Error("this passkey has no NeverLiq wallet in this browser. Click \"Create passkey wallet\": it is free and takes a few seconds");
-    if (/authentication failed/i.test(text)) throw new Error("your passkey is not on this device, or the window was closed. Click \"Create passkey wallet\" to start with a new one");
+    const here = localStorage.getItem(KEY_HERE);
+    const unknown = /Could not resolve a wallet/i.test(text);
+    if (unknown || (/authentication failed/i.test(text) && !here)) {
+      // Dead end: forget it, so only "Create passkey wallet" is offered.
+      localStorage.removeItem(KEY_ID);
+      localStorage.removeItem(KEY_HERE);
+      throw new Error(`${unknown ? "this passkey has no NeverLiq wallet in this browser" : "your passkey is not on this device"}. Click "Create passkey wallet": it is free and takes a few seconds`);
+    }
+    if (/authentication failed/i.test(text)) throw new Error("the passkey window was closed. Click \"Reconnect\" to try again");
     throw e;
   }
 }
@@ -992,7 +1003,7 @@ setupRescuer({
   errors: { engine: ENGINE_ERRORS, vault: VAULT_ERRORS, pledge: PLEDGE_ERRORS },
   passkey: () => wallet,
   passkeyCall: walletCall,
-  openPasskey: () => (localStorage.getItem(KEY_HERE) ? connect() : createWallet("rescuer")),
+  openPasskey: () => (localStorage.getItem(KEY_ID) ? connect() : createWallet("rescuer")),
 });
 setupShell();
 setupDemo();

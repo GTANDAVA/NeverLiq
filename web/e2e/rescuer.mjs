@@ -17,6 +17,10 @@ const t0 = Date.now();
 const log = (s) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s] ${s}`);
 const text = async (sel) => ((await page.locator(sel).first().innerText()) ?? "").replace(/\s+/g, " ").trim();
 let signatures = 0;
+// CUTS=0.1: one request to the RPC in ten is cut, to check the site copes.
+let cuts = 0;
+if (process.env.CUTS) await page.route("https://soroban-testnet.stellar.org/**", (r) =>
+  Math.random() < Number(process.env.CUTS) ? (cuts++, r.abort("connectionreset")) : r.continue());
 
 if (mode === "freighter") {
   const key = Keypair.random();
@@ -88,6 +92,7 @@ try {
   await page.waitForSelector("#r-history:not([hidden])", { timeout: 60_000 });
   log(`my rescues: ${await text("#r-list tr:nth-child(2)")}`);
   log(`account: ${await text("#rescuer .grid")}`);
+  if (process.env.CUTS) log(`network cuts survived: ${cuts}`);
   if (mode === "freighter") log(`Freighter signatures: ${signatures}`);
   if (out) await page.screenshot({ path: `${out}/rescuer-${mode}-done.png`, fullPage: true });
 } catch (e) {

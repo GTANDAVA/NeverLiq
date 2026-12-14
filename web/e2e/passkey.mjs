@@ -42,7 +42,12 @@ try {
   console.log("reconnected after a reload");
 
   // Greg's case: the browser remembers a passkey that this device does not have.
-  await page.evaluate(() => localStorage.removeItem("neverliq:key-here"));
+  await page.evaluate(() => { localStorage.setItem("neverliq:key-id", localStorage.getItem("neverliq:passkey")); localStorage.removeItem("neverliq:passkey"); localStorage.removeItem("neverliq:key-here"); });
+  await page.reload();
+  await page.waitForSelector("#create");
+  assert.equal(await page.locator("#connect").count(), 0, "a passkey from an earlier version is not offered");
+  console.log("old passkey: only", JSON.stringify(await page.locator("#walletbar").innerText()));
+  await page.evaluate(() => localStorage.setItem("neverliq:passkey", localStorage.getItem("neverliq:key-id")));
   await cdp.send("WebAuthn.clearCredentials", { authenticatorId: id });
   await page.reload();
   asked.length = 0;
@@ -50,6 +55,7 @@ try {
   const said = await toast(/Create passkey wallet|wallet in this browser/);
   assert.equal(asked[0].get, 0, "no precise passkey is asked for, so no phone window");
   console.log("missing passkey:", said);
+  await page.waitForFunction(() => !document.querySelector("#connect"), undefined, { timeout: 20_000 });
   await page.click("#create", { timeout: 20_000 });
   await toast(/done ✓/);
   console.log("new wallet", await page.locator("a.wallet").innerText());
