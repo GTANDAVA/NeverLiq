@@ -756,17 +756,20 @@ async function renderLoan(s: State) {
     act(`Depositing ${c.coll}`, () => call(shield, "deposit_collateral", { amount: amount("dep") }));
   $("bbor").onclick = () => act("Borrowing USDC", () => borrowUsdc(amount("bor")));
   $("brep").onclick = () => act("Repaying", () => call(shield, "repay", { amount: amount("rep") }));
-  $("b140").onclick = () =>
-    act("Borrowing to health 1.40", async () => {
-      const cur = await health(shield);
-      if (!cur || cur.collateral === 0n) throw new Error(`deposit ${c.coll} first`);
-      // health = collateral / liability  ->  extra liability for 1.40, then x l_factor = USDC
-      const extraLiab = Number(cur.collateral) / 1.4 - Number(cur.liability);
-      const usdc = BigInt(Math.floor(extraLiab * lf * 0.999));
-      if (usdc <= 0n) throw new Error("already at or under health 1.40");
-      await borrowUsdc(usdc);
-    });
+  borrowTo = async (target) => {
+    const cur = await health(shield);
+    if (!cur || cur.collateral === 0n) throw new Error(`deposit ${c.coll} first`);
+    // health = collateral / liability  ->  extra liability for the target, then x l_factor = USDC
+    const extraLiab = Number(cur.collateral) / target - Number(cur.liability);
+    const usdc = BigInt(Math.floor(extraLiab * lf * 0.999));
+    if (usdc <= 0n) throw new Error(`already at or under health ${target.toFixed(2)}`);
+    await borrowUsdc(usdc);
+  };
+  $("b140").onclick = () => act("Borrowing to health 1.40", () => borrowTo!(1.4));
 }
+
+/** Borrow on the Blend loan shown in "My loan" until its health is at the target. */
+let borrowTo: ((target: number) => Promise<void>) | undefined;
 
 /** "Sleep test": the visitor drops the price, then watches the guardian rescue their loan. Pool A only (XLM → USDC). */
 function renderTrial(l: Loan, s: State) {
@@ -778,16 +781,24 @@ function renderTrial(l: Loan, s: State) {
   const hf = Number(l.h!.hf) / ONE, low = hf * (s.drop ? 1 : DROP);
   let next: string;
   if (d?.on) next = `<p class="now"><span class="live">Guardian</span> ${d.now}</p>`;
-  else if (s.drop && low >= s.trigger) next = `<p class="muted">A price drop is running, the live price is back in ${minutes(s.drop)}. You can start a new one then.</p>`;
+  else if (s.drop && low >= s.trigger && (d || s.drop < 180)) next = `<p class="muted">${d ? "The" : "Another visitor's"} price drop ends in ${minutes(s.drop)}. Then borrow to health 1.40 and start ${d ? "a new one" : "yours"}.</p>`;
+  // Someone else dropped the price before this loan was opened: same loan as at the live price, health 1.40 × 0.76.
+  else if (s.drop && low >= s.trigger) next = `<div class="row"><button class="btn danger" id="join">Join this price drop</button><span class="muted">Another visitor already dropped the price. Borrow up to health ${(1.4 * DROP).toFixed(2)} (1.40 at the live price), the guardian does the rest. Your wallet signs the loan.</span></div>`;
   else if (low >= s.trigger) next = `<p class="muted">XLM −24 % would leave you at health ${low.toFixed(2)}: no rescue needed. Borrow to health 1.40 first to see one.</p>`;
   else if (low <= 1.01) next = `<p class="muted">XLM −24 % would bring you to health ${low.toFixed(2)}, too low to rescue. Repay or deposit first, up to health 1.40.</p>`;
   else next = `<div class="row"><button class="btn danger" id="sleep">Simulate a price drop</button><span class="muted">XLM −24 % for 10 minutes, on testnet. Nothing to sign.</span></div>`;
   el.innerHTML = `<h3>Sleep test</h3>
     ${d ? `<ol>${d.lines.map((x) => `<li><time>${x.at.toTimeString().slice(0, 8)}</time><span>${x.text}${x.tx ? ` <a href="https://stellar.expert/explorer/testnet/tx/${x.tx}" target="_blank" rel="noopener">transaction ↗</a>` : ""}</span></li>`).join("")}</ol>` : `<p>Drop the price, keep this page open and touch nothing. The guardian finds a rescuer for your loan in about a minute.</p>`}
     ${next}`;
+  const watch = () => sleepTest(l, s, openPledges, () => renderTrial(last?.loans.find((x) => x.id === l.id) ?? l, last ?? s), () => void refresh());
   const b = document.getElementById("sleep");
-  if (b) b.onclick = () => act("Dropping the XLM price", () =>
-    sleepTest(l, s, openPledges, () => renderTrial(last?.loans.find((x) => x.id === l.id) ?? l, last ?? s), () => void refresh()));
+  if (b) b.onclick = () => act("Dropping the XLM price", watch);
+  const j = document.getElementById("join");
+  if (j) j.onclick = () => act("Joining the price drop", async () => {
+    // The drop may have just ended: then this is a plain loan at 1.40 and a new drop.
+    await borrowTo!((await dropLeft()) ? 1.4 * DROP : 1.4);
+    await watch();
+  });
 }
 
 /** Passkey errors in plain words, with the way out. */

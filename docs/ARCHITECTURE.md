@@ -258,6 +258,7 @@ rescue happening before the liquidation.
     neighbour's loan when no loan is at risk. The browser's throwaway fee payer pays; the visitor signs nothing.
   - Limits: pool A only; the page must stay open; one drop at a time for everybody; each rescue by the guardian
     uses a demo pledge or the Vault's USDC.
+  - A visitor who borrows while someone else's drop runs can join it: they borrow up to 1.40 at the live price (1.06 now).
   - Tested on the built site with no key of ours: `web/e2e/jury.mjs`.
   - Price drop: [CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD](https://stellar.expert/explorer/testnet/contract/CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD)
   - The guardian stays awake: `--for <minutes>` and shifts of 5 hours on GitHub instead of a round every 5 minutes

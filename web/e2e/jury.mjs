@@ -1,6 +1,6 @@
 // A judge alone with the public site: no key of ours, no dev server, nothing prepared.
 //   npx vite build && npx vite preview --port 5180
-//   node e2e/jury.mjs [folder for screenshots]
+//   node e2e/jury.mjs [folder for screenshots]     JOIN=1 ONLY=borrower: while someone else's drop runs
 // 1. Borrower, passkey wallet: opens a loan, drops the price, touches nothing: the guardian has it rescued.
 // 2. Rescuer, Varial (simulated extension, real testnet key): a loan at risk appears, they rescue it; then a
 //    second one, so that a neighbour's loan has to be opened for them.
@@ -51,7 +51,10 @@ async function borrower() {
   await step("borrower: deposit", "#bdep");
   await step("borrower: borrow", "#b140");
   await shot("1-before");
-  await step("borrower: price drop", "#sleep");
+  if (process.env.JOIN) { // another visitor dropped the price before this loan was opened
+    log(`a drop is running: ${await text("#trial")}`);
+    await step("borrower: join the price drop", "#join");
+  } else await step("borrower: price drop", "#sleep");
   log(`prices: ${await text("#prices")}`);
   await page.waitForFunction(() => /auction/.test(document.querySelector("#trial ol")?.textContent ?? ""), undefined, { timeout: 90_000 });
   await page.waitForTimeout(8000);

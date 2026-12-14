@@ -39,8 +39,9 @@ export const diary = new Map<string, { lines: Line[]; now: string; on: boolean }
 
 /** XLM falls, then the guardian works alone on this loan. Returns once the price is down; the rest goes on by itself. */
 export async function sleepTest(l: Loan, s: State, pledges: () => Promise<Pledge[]>, paint: () => void, done: () => void) {
-  if (!(await dropLeft())) await startDrop(s.loans);
-  const d = { lines: [{ at: new Date(), text: "XLM falls 24 %. You sleep, the guardian watches." }] as Line[], now: "Checking your loan…", on: true };
+  const left = await dropLeft();
+  if (!left) await startDrop(s.loans);
+  const d = { lines: [{ at: new Date(), text: `${left ? "XLM is 24 % down" : "XLM falls 24 %"}. You sleep, the guardian watches.` }] as Line[], now: "Checking your loan…", on: true };
   diary.set(l.id, d);
   void guard(l.id, d, pledges, paint)
     .catch((e) => { d.now = `The guardian stopped: ${e?.message ?? e}`; })
