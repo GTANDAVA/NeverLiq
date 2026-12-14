@@ -84,7 +84,7 @@ all the others in [`deployments/testnet.env`](deployments/testnet.env).
 | **[Reflector](https://reflector.network)** (SEP-40) | live XLM, BTC, USDC and MXN prices behind every health and every rescue; prices older than 15 minutes are refused |
 | **[Trustless Work](https://www.trustlesswork.com)** | each pledge is a real escrow. Our contract is its approver: the money leaves only for a rescue, or back to the backer |
 | **[Passkey Kit](https://github.com/stellar/passkey-kit)** | a Stellar smart wallet unlocked by Face ID, fingerprint or PIN, to borrow and to rescue |
-| **[Blend v2](https://blend.capital)** and **[EquitX](https://github.com/EquitXCompany/equitx-project)** | the real contracts, unmodified, redeployed on testnet with settings read on mainnet |
+| **[Blend v2](https://blend.capital)** and **[EquitX](https://stellar.expert/explorer/public/contract/CDXPUKGX5UFCEV77EVK6ZUG5GLSKZHIGSN6Z75TZOFAYKPZ62Y4K5FFD)** | the real contracts, unmodified, redeployed on testnet with settings read on mainnet |
 | Soroban (Rust), Stellar CLI, Stellar SDK, Varial, Etherfuse CETES (test copy) | contracts, scripts, web app, second wallet, bond collateral |
 
 ## Run it
