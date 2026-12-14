@@ -15,7 +15,7 @@ const asked = [];
 await page.exposeFunction("__asked", (x) => asked.push(x));
 await page.addInitScript(() => {
   const get = navigator.credentials.get.bind(navigator.credentials), create = navigator.credentials.create.bind(navigator.credentials);
-  navigator.credentials.get = (o) => (window.__asked({ get: o.publicKey.allowCredentials?.length ?? 0 }), get(o));
+  navigator.credentials.get = (o) => (window.__asked({ get: o.publicKey.allowCredentials?.length ?? 0, transports: o.publicKey.allowCredentials?.[0]?.transports }), get(o));
   navigator.credentials.create = (o) => (window.__asked({ create: o.publicKey.authenticatorSelection }), create(o));
 });
 const toast = async (re) => {
@@ -29,9 +29,21 @@ const toast = async (re) => {
 try {
   const id = await device();
   await page.goto(URL);
+
+  // Seen on a real PC: the key is saved, then the first signature fails.
+  await page.evaluate(() => { window.__get = navigator.credentials.get; navigator.credentials.get = () => Promise.reject(new DOMException("plugin failed", "NotAllowedError")); });
+  await page.click("#create");
+  console.log("signature refused:", await toast(/second window|Microsoft Password Manager/));
+  await page.evaluate(() => { navigator.credentials.get = window.__get; });
+  await page.waitForSelector("#create:not([disabled])");
+  asked.length = 0;
+
   await page.click("#create");
   await toast(/done ✓/);
   assert.equal(asked.find((a) => a.create).create.authenticatorAttachment, "platform", "the passkey stays on this device");
+  const gets = asked.filter((a) => "get" in a);
+  assert.equal(gets.length, 1, "two windows in all: create, then one signature");
+  assert.deepEqual(gets[0].transports, ["internal"], "the key is asked for on this device, not on a phone");
   const first = await page.locator("a.wallet").innerText();
   console.log("created", first);
 
@@ -42,7 +54,7 @@ try {
   console.log("reconnected after a reload");
 
   // Greg's case: the browser remembers a passkey that this device does not have.
-  await page.evaluate(() => { localStorage.setItem("neverliq:key-id", localStorage.getItem("neverliq:passkey")); localStorage.removeItem("neverliq:passkey"); localStorage.removeItem("neverliq:key-here"); });
+  await page.evaluate(() => { localStorage.setItem("neverliq:key-id", localStorage.getItem("neverliq:passkey")); localStorage.removeItem("neverliq:passkey"); localStorage.removeItem("neverliq:passkeys"); });
   await page.reload();
   await page.waitForSelector("#create");
   assert.equal(await page.locator("#connect").count(), 0, "a passkey from an earlier version is not offered");

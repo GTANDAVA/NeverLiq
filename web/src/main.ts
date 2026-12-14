@@ -1,8 +1,9 @@
 import { Buffer } from "buffer";
 (globalThis as any).Buffer ??= Buffer;
 
-import { PasskeyKit } from "passkey-kit";
+import { PasskeyClient, PasskeyKit } from "passkey-kit";
 import { IndexedDBStorage } from "passkey-kit/storage";
+import { isKnown, lastCreated, savedByMicrosoft, webAuthn } from "./passkey";
 import {
   NL, PASSPHRASE, RPC_URL, ONE, fmt, read, build, submitAssembled, submitXdr,
   deployShield, fundWallet, dripCetes, ensureFeePayer, server,
@@ -22,13 +23,11 @@ const kit = new PasskeyKit({
   networkPassphrase: PASSPHRASE,
   walletWasmHash: WALLET_WASM,
   storage: new IndexedDBStorage(),
+  WebAuthn: webAuthn,
 });
 
 const $ = (id: string) => document.getElementById(id)!;
 const KEY_ID = "neverliq:passkey"; // (an earlier name, "neverliq:key-id", could point at a passkey kept elsewhere)
-/** The saved passkey when it was made on this device (Windows Hello, Touch ID, phone): it can be asked for directly. */
-const KEY_HERE = "neverliq:key-here";
-if (!localStorage.getItem(KEY_ID) && localStorage.getItem(KEY_HERE)) localStorage.setItem(KEY_ID, localStorage.getItem(KEY_HERE)!);
 /** Where this browser remembers a wallet's Shield on a pool (pool A keeps its first key). */
 // The pool address is part of the key: a Shield belongs to one pool deployment.
 const shieldKey = (w: string, p: "A" | "B" | "C" = "A") => `neverliq:shield:${w}:${p}:${{ A: NL.POOL_A, B: NL.POOL_B, C: NL.XBTC }[p].slice(-6)}`;
@@ -743,13 +742,22 @@ async function passkey<T>(what: "create" | "find", fn: () => Promise<T>): Promis
   } catch (e: any) {
     console.error(e);
     const text = `${e?.message ?? ""} ${e?.cause?.message ?? ""}`;
-    if (what === "create" && /registration failed/i.test(text)) throw new Error("no passkey was created (window closed, or no Windows Hello, Face ID or fingerprint on this device)");
-    const here = localStorage.getItem(KEY_HERE);
+    if (what === "create") {
+      if (/registration failed/i.test(text)) throw new Error("no passkey was created (window closed, or no Windows Hello, Face ID or fingerprint on this device)");
+      if (/authentication failed/i.test(text)) {
+        throw new Error(
+          savedByMicrosoft(lastCreated)
+            ? "the passkey was saved in Microsoft Password Manager, which could not sign with it. Try again and save it with Windows Hello (this device) instead"
+            : "the passkey was created, but the second window (the first signature) did not finish. Click \"Create passkey wallet\" again",
+        );
+      }
+      throw e;
+    }
+    const saved = localStorage.getItem(KEY_ID);
     const unknown = /Could not resolve a wallet/i.test(text);
-    if (unknown || (/authentication failed/i.test(text) && !here)) {
+    if (unknown || (/authentication failed/i.test(text) && !(saved && isKnown(saved)))) {
       // Dead end: forget it, so only "Create passkey wallet" is offered.
       localStorage.removeItem(KEY_ID);
-      localStorage.removeItem(KEY_HERE);
       throw new Error(`${unknown ? "this passkey has no NeverLiq wallet in this browser" : "your passkey is not on this device"}. Click "Create passkey wallet": it is free and takes a few seconds`);
     }
     if (/authentication failed/i.test(text)) throw new Error("the passkey window was closed. Click \"Reconnect\" to try again");
@@ -769,21 +777,22 @@ async function createWallet(then = "loan") {
   );
   const res = await submitXdr(created.signedTx);
   await kit.confirmWalletCreation(created, res.hash);
-  const c = await kit.connectWallet({ keyId: created.keyIdBase64 });
-  localStorage.setItem(KEY_ID, c.keyIdBase64);
-  if (here) localStorage.setItem(KEY_HERE, c.keyIdBase64);
-  wallet = c.contractId;
+  // The passkey has just signed the wallet's creation and the kit has checked it on-chain: connect without
+  // asking for a third window (kit.connectWallet would). Later visits go through the full check.
+  kit.wallet = new PasskeyClient({ contractId: created.contractId, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE });
+  kit.keyId = created.keyIdBase64;
+  localStorage.setItem(KEY_ID, created.keyIdBase64);
+  wallet = created.contractId;
   // Fresh wallets get test XLM right away, so the demo flows.
   await fundWallet(wallet, 5000);
   location.hash = then;
 }
 
 async function connect() {
-  // Ask for one precise passkey only if we know it is on this device. Otherwise let the browser show the ones it
-  // has: asking for a missing one only opens a "use your phone" window that leads nowhere.
+  // Ask for one precise passkey only if we know where it is. Otherwise let the browser show the ones it has:
+  // asking for a missing one only opens a "use your phone" window that leads nowhere.
   const saved = localStorage.getItem(KEY_ID);
-  const here = saved && saved === localStorage.getItem(KEY_HERE);
-  const c = await passkey("find", () => kit.connectWallet(here ? { keyId: saved } : {}));
+  const c = await passkey("find", () => kit.connectWallet(saved && isKnown(saved) ? { keyId: saved } : {}));
   localStorage.setItem(KEY_ID, c.keyIdBase64);
   wallet = c.contractId;
 }
