@@ -260,3 +260,6 @@ rescue happening before the liquidation.
     uses a demo pledge or the Vault's USDC.
   - Tested on the built site with no key of ours: `web/e2e/jury.mjs`.
   - Price drop: [CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD](https://stellar.expert/explorer/testnet/contract/CARVT7ZJ6G3GKNCAA3P3JX7WQ6GUFW4242PLFDNW6AWJVIEFQ37QKSTD)
+  - The guardian stays awake: `--for <minutes>` and shifts of 5 hours on GitHub instead of a round every 5 minutes
+    (timer still off). Live test: a 1-minute shift finished the rescue before it ended, health 1.056 → 1.250 at 2.10 %,
+    [transaction](https://stellar.expert/explorer/testnet/tx/f629de83e5b731ef9857fce29ee74cc36d639567545201ddaab253b300290fce).

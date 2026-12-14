@@ -1,6 +1,7 @@
 // NeverLiq guardian: watches the protected loans day and night, so nobody has to be awake.
 //   node robots/guardian.mjs               one round: opens the auctions needed, stays until they are settled, stops
 //   node robots/guardian.mjs --watch       keeps watching (a check every 10 s) until stopped
+//   node robots/guardian.mjs --for 300     the same for 300 minutes: a shift, then the next one takes over
 //   node robots/guardian.mjs --dry         reads and says what it would do, sends nothing
 //
 // For each loan at risk: open the auction, leave outside rescuers the first chance, then use the locked
@@ -15,7 +16,9 @@ import { decide } from "./decide.mjs";
 
 const args = process.argv.slice(2);
 const dry = args.includes("--dry");
-const watch = args.includes("--watch");
+const shift = args.includes("--for") ? Number(args[args.indexOf("--for") + 1]) * 60_000 : undefined;
+if (shift !== undefined && !(shift > 0)) { console.error("--for needs a number of minutes"); process.exit(1); }
+const watch = args.includes("--watch") || shift !== undefined;
 const EVERY = 10_000; // between two checks when all is calm
 const FAST = 4_000; // while an auction is open
 const ROUND_MAX = 6 * 60_000; // one round never lasts longer
@@ -253,6 +256,13 @@ while (true) {
     if (!watch && !pending) process.exitCode = 1;
   }
   if (!watch && (dry || !pending || Date.now() - start > ROUND_MAX)) break;
+  // End of the shift: not in the middle of a rescue, unless it drags on.
+  const over = shift === undefined ? -1 : Date.now() - start - shift;
+  if (over >= 0 && (!pending || over > ROUND_MAX)) {
+    if (failures) process.exitCode = 1; // it ended blind: say so
+    break;
+  }
   await sleep(pending ? FAST : EVERY);
 }
 if (!watch) log(`round finished: ${loans.size} loans checked`);
+else log(`shift finished: ${loans.size} loans watched`);

@@ -1,13 +1,22 @@
-# NeverLiq guardian: one round over the protected loans (opens auctions, uses pledges, then the Vault).
-# By hand from the Actions tab for now. The timer stays off while the repository is private: every 5 minutes
-# would use about 8,600 of GitHub's minutes a month. Once the repository is public, remove the # below.
+# NeverLiq guardian: stays awake and watches the protected loans (opens auctions, uses pledges, then the Vault).
+# A shift lasts 5 hours with a check every 10 s. The next shift is already queued (one at a time, see
+# "concurrency") and starts when this one ends: the gap is the time to set up, about a minute.
+# If a shift breaks down, the next one comes within 30 minutes or so.
+# The timer stays off while the repository is private, because GitHub counts those minutes.
+# Once the repository is public, remove the # below. By hand from the Actions tab: 10 minutes by default.
 # No secret: the guardian creates a throwaway testnet account to pay network fees.
+# This is for the testnet demo. With real money, the guardian belongs on servers of its own.
 name: Guardian
 
 on:
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to watch, in minutes
+        type: number
+        default: 10
   # schedule:
-  #   - cron: "*/5 * * * *"   # GitHub's shortest interval, sometimes late
+  #   - cron: "7,37 * * * *"
 
 concurrency:
   group: guardian
@@ -19,7 +28,7 @@ permissions:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 320
     defaults:
       run:
         working-directory: robots
@@ -37,4 +46,6 @@ jobs:
           key: guardian-loans-${{ github.run_id }}
           restore-keys: guardian-loans-
       - run: npm test
-      - run: node guardian.mjs
+      - run: node guardian.mjs --for "$MINUTES"
+        env:
+          MINUTES: ${{ inputs.minutes || 300 }}

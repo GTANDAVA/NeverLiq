@@ -142,11 +142,14 @@ repaid by a pledge, [transaction](https://stellar.expert/explorer/testnet/tx/61f
 node robots/guardian.mjs --dry                # says what it would do, sends nothing
 node robots/guardian.mjs                      # one round, until the open auctions are settled
 node robots/guardian.mjs --watch              # a check every 10 s, until stopped
+node robots/guardian.mjs --for 300            # the same for a shift of 300 minutes; a rescue under way is finished first
 ```
 
 Limits: it works only while it runs (a sleeping computer stops it), it covers USDC loans only (EquitX loans
-need an outside xBTC holder), and the locked USDC can run out. `.github/workflows/guardian.yml` runs one
-round by hand; its timer is ready but off while the repository is private (GitHub counts those minutes).
+need an outside xBTC holder), and the locked USDC can run out. `.github/workflows/guardian.yml` keeps it
+awake in shifts of 5 hours, the next one waiting in line (about a minute between two). Its timer is ready but off
+while the repository is private (GitHub counts those minutes); by hand, it watches for 10 minutes. This is for the
+testnet demo: with real money, the guardian belongs on servers of its own.
 
 ## Prices: Reflector
 
