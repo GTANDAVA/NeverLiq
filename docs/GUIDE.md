@@ -91,7 +91,8 @@ The desk registers only escrows built this way, so the USDC can leave in two way
 a rescue (milestone approved, escrow released, collateral to the backer) or the backer's
 cancellation (dispute resolved in their favour).
 
-Trustless Work keeps 0.3 % of the whole escrow, even if the rescue uses a small part of it. Seen live:
+Each pledge pays a 0.3 % fee on the whole escrow when it is released, even if the rescue uses a small part of it.
+On testnet that fee goes to our admin account; on mainnet it would go to Trustless Work. Seen live:
 a 500 USDC pledge used for 55.95 USDC at 0.55 % earned $0.31 and paid $1.50. So the demo uses small
 pledges, and the app and the guardian skip a pledge that would lose money. The contract itself only
 checks the backer's minimum fee: enforcing this on-chain is a next step.

@@ -8,7 +8,7 @@ const TW_HASH = "71f5c9d26141fa518c9012c2fb33e640b9df2fef13c9c90370883228acfe394
 
 export type Pledge = { escrow: string; backer: string; minFee: bigint; capacity: bigint };
 
-/** Trustless Work keeps 0.3 % of the WHOLE escrow, even when the rescue uses a small part of it. */
+/** The escrow pays a 0.3 % fee on its WHOLE amount, even when the rescue uses a small part of it (to our admin on testnet). */
 export const escrowCost = (amount: bigint) => (amount * 30n) / 10_000n;
 const amountOf = (p: Pledge) => (p.capacity * 10_000n) / 9_970n;
 

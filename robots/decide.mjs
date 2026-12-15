@@ -1,7 +1,7 @@
 // What the guardian does with one loan. Pure function: no network, easy to test.
 const S7 = 10_000_000n;
 
-/** Trustless Work keeps 0.3 % of the WHOLE escrow, even when the rescue uses a small part of it. */
+/** The escrow pays a 0.3 % fee on its WHOLE amount, even when the rescue uses a small part of it (to our admin on testnet). */
 export const escrowCost = (pledge) => (pledge.amount * 30n) / 10_000n;
 /** What the rescuer earns on this rescue, in USDC (7 decimals). */
 export const gain = (quote) => (quote.debt_repaid * quote.fee) / S7;

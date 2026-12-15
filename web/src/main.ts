@@ -1026,7 +1026,7 @@ function renderPledges(s: State) {
       <div class="kpi"><small>Open pledges</small><b>${s.pledges.length}</b></div>
       <div class="kpi"><small>Ready for rescues</small><b>${fmt(total)} USDC</b></div>
       <div class="kpi"><small>Fees earned by backers <span class="tag">real</span></small><b>${fmt(backers.usdc, 2)} USDC</b><small>${backers.count} rescue${backers.count === 1 ? "" : "s"} funded${backers.count ? `, average fee ${pct(backers.avgFee)}` : ""}</small></div>
-      <div class="kpi"><small>Trustless Work fee</small><b>0.3 %</b></div>
+      <div class="kpi"><small>Escrow fee</small><b>0.3 %</b></div>
     </div>
     <p class="note"><b>What a backer earns:</b> each rescue pays the fee reached in the auction (at least the backer's own minimum, at most ${pct(s.maxFee - s.protocolFee)})
       on the debt repaid, received as collateral. Money waits in the escrow between rescues and earns nothing there: the return depends on how many loans need rescuing.</p>

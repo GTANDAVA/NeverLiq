@@ -21,8 +21,8 @@
 //! `cancel(escrow)`: the backer takes the pledge back (they open a dispute,
 //! this contract resolves it: all the escrow balance to the backer).
 //!
-//! Trustless Work keeps 0.3 % of what leaves an escrow, sent to
-//! `trustless_work_fee_to`.
+//! Each escrow pays a 0.3 % fee on what leaves it, sent to `trustless_work_fee_to`
+//! (our admin account on testnet; Trustless Work's own address on mainnet).
 
 mod external;
 
@@ -33,7 +33,7 @@ use soroban_sdk::{
 };
 
 const DAY_IN_LEDGERS: u32 = 17_280;
-/// Trustless Work protocol fee: 0.3 % of what is released.
+/// Escrow fee: 0.3 % of what is released.
 const TW_FEE_BPS: i128 = 30;
 
 #[contracttype]

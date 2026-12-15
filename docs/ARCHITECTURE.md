@@ -204,7 +204,8 @@ watch the rescue happen before the liquidation.
     the milestone "rescue a NeverLiq loan", releases the escrow to itself, rescues
     through the engine, and sends the collateral and the unused USDC to the backer.
   - `cancel(escrow)`: the backer opens a dispute, the desk resolves it, all the
-    balance goes back to the backer. Trustless Work keeps 0.3 % in both cases.
+    balance goes back to the backer. The escrow pays a 0.3 % fee in both cases
+    (on testnet to our admin account; on mainnet it would go to Trustless Work).
   - Trustless Work's own escrow code, already on testnet, is used unchanged:
     escrows are deployed from its code hash. Its repository has no license file,
     so the compiled code is not stored here (`scripts/fetch-vendor.sh` fetches it
@@ -240,7 +241,7 @@ watch the rescue happen before the liquidation.
 - **Block 10 done**: outside rescuers and the guardian (13 Dec 2026).
   - Rates (`scripts/rescue-rates.sh`, settings only): auction +0.10 % per ledger, pledges from 1 %, Vault from 2 %.
     Why: at 1 % the Vault always came before a 1 % pledge, and a pledge loses money when its fee is
-    under Trustless Work's 0.3 % of the whole escrow.
+    under the escrow's 0.3 % fee on its whole amount.
   - `robots/guardian.mjs`: opens auctions, uses pledges, then the Vault; 10 tests of its rules.
   - Page "Become a rescuer": passkey wallet or Varial (ex-Freighter); direct rescue (`approve` then `accept`), Vault deposit,
     Trustless Work pledge opened from the browser. Tested live with both wallets (Varial's extension
