@@ -121,7 +121,7 @@ impl PledgeDesk {
         get(&env, &DataKey::Open)
     }
 
-    /// USDC usable for a rescue from this escrow, after the Trustless Work fee.
+    /// USDC usable for a rescue from this escrow, after the escrow fee.
     pub fn capacity(env: Env, escrow: Address) -> i128 {
         let usdc: Address = get(&env, &DataKey::Usdc);
         let bal = TokenClient::new(&env, &usdc).balance(&escrow);
@@ -156,7 +156,7 @@ impl PledgeDesk {
     }
 
     /// The backer takes the pledge back: all the escrow balance, minus the
-    /// Trustless Work fee, returns to them.
+    /// escrow fee, returns to them.
     pub fn cancel(env: Env, escrow: Address) -> Result<i128, Error> {
         let p = load(&env, &escrow)?;
         p.backer.require_auth();
