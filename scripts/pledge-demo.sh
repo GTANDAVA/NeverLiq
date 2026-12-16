@@ -20,7 +20,7 @@ ADMIN_ID=${ADMIN_ID:-greg}
 BACKER_ID=${BACKER_ID:-arbitre}
 BORROWER_ID=${BORROWER_ID:-alice}
 TW_HASH=71f5c9d26141fa518c9012c2fb33e640b9df2fef13c9c90370883228acfe394c   # Trustless Work escrow code
-AMOUNT=${AMOUNT:-1000000000}   # 100 USDC: Trustless Work takes 0.3 % of the WHOLE escrow, so small pledges earn more
+AMOUNT=${AMOUNT:-1000000000}   # 100 USDC: the escrow pays a 0.3 % fee on its WHOLE amount, so small pledges earn more
 MIN_FEE=${MIN_FEE:-100000}     # the pledge steps in from 1 % (the vault from 2 %)
 
 view() { stellar contract invoke --id "$1" --source-account "$ADMIN_ID" $NET --send no -- "${@:2}" 2>/dev/null; }
@@ -48,7 +48,7 @@ echo "   funded: $(fmt "$(view "$USDC" balance --id "$ESCROW" | tr -d '"')") USD
 
 echo "== 2. Pledge desk registers it (from fee $(fmt $((MIN_FEE * 100)))%)"
 send "$BACKER_ID" "$PLEDGE_DESK" register --escrow "$ESCROW" --min_fee "$MIN_FEE" >/dev/null
-echo "   ready for a rescue: $(fmt "$(view "$PLEDGE_DESK" capacity --escrow "$ESCROW" | tr -d '"')") USDC (after Trustless Work's 0.3 %)"
+echo "   ready for a rescue: $(fmt "$(view "$PLEDGE_DESK" capacity --escrow "$ESCROW" | tr -d '"')") USDC (after the escrow's 0.3 % fee)"
 [ "${1:-}" = "pledge" ] && exit 0
 
 SHIELD=$SHIELD_A
