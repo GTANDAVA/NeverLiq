@@ -7,7 +7,7 @@ part of the debt, and the borrower pays a few percent instead of a 10 to 14 % pe
 
 Stellar testnet · Build Your Bridge hackathon, track **DeFi & Savings** · Ecosystem tools: **Reflector**, **Trustless Work**, **Passkey Kit**
 
-**Live demo: [never-liq.vercel.app](https://never-liq.vercel.app/)** · Video: _link added on submission day_
+**Live demo: [never-liq.vercel.app](https://never-liq.vercel.app/)** · **Video (90 s): [youtu.be/2B9MEKfsCtM](https://youtu.be/2B9MEKfsCtM)**
 
 ## For judges: 3 minutes, nothing to install
 
