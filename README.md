@@ -7,11 +7,11 @@ part of the debt, and the borrower pays a few percent instead of a 10 to 14 % pe
 
 Stellar testnet · Build Your Bridge hackathon, track **DeFi & Savings** · Ecosystem tools: **Reflector**, **Trustless Work**, **Passkey Kit**
 
-Live demo: _link added on submission day_ · Video: _link added on submission day_
+**Live demo: [never-liq.vercel.app](https://never-liq.vercel.app/)** · Video: _link added on submission day_
 
 ## For judges: 3 minutes, nothing to install
 
-1. Open **My loan** and create a passkey wallet (Face ID, fingerprint or PIN; no seed phrase), or connect Varial (ex-Freighter) on Testnet.
+1. Open [**My loan**](https://never-liq.vercel.app/#loan/A) and create a passkey wallet (Face ID, fingerprint or PIN; no seed phrase), or connect Varial (ex-Freighter) on Testnet.
 2. Create your Shield, deposit the free test XLM, then **Borrow to health 1.40**.
 3. Under **Sleep test**, press **Simulate a price drop**. XLM falls by 24 %, on-chain. Keep the page open and touch nothing.
 4. In one or two minutes your loan is rescued: health back to 1.25, with the link to the transaction.
