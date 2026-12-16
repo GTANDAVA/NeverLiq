@@ -19,7 +19,7 @@ test("at 1 % the smallest pledge that covers it is used", () => {
   assert.deepEqual([d.do, d.escrow], ["pledge", "small"]);
   assert.equal(decide(loan(1, 180), rules).escrow, "big");
 });
-test("a pledge is never used at a loss (Trustless Work takes 0.3 % of the whole escrow)", () => {
+test("a pledge is never used at a loss (the escrow pays 0.3 % of its whole amount)", () => {
   const only500 = { ...rules, pledges: [pledge("p500", 500)] };
   assert.equal(decide(loan(1, 56), only500).do, "wait"); // earns 0.56, costs 1.50
   assert.equal(decide(loan(2, 56), only500).do, "vault"); // 1.12 < 1.50: the Vault does it
