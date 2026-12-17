@@ -9,7 +9,8 @@ export const MAINNET_POOL = {
   A: "CBAKAZUEJBAFA2DCGBRS2WKJT3FNIMJBHTFL76AY7XMAVEINQNNIQWAO", // Blend "Fixed v2.1"
   B: "CDMAVJPFXPADND3YRL4BSM3AKZWCTFMX27GLLXCML3PD62HEQS5FPVAI", // Etherfuse pool
 };
-export const blendPage = (k: "A" | "B") => `https://mainnet.blend.capital/dashboard/?poolId=${MAINNET_POOL[k]}`;
+/** Blend's own "Borrow USDC" page: the APY and the amount available shown there are the ones we show. */
+export const blendPage = (k: "A" | "B") => `https://mainnet.blend.capital/borrow/?poolId=${MAINNET_POOL[k]}&assetId=${USDC}`;
 
 /** `open`: the pool accepts new loans (Blend status 0 or 1). `free`: USDC left before its maximum usage. */
 export type RealPool = { apy?: number; free: number; open: boolean };
