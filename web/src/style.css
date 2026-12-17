@@ -321,7 +321,8 @@ td.cost small { font-weight: 400; white-space: normal; }
   .endcard { flex-direction: column; align-items: flex-start; gap: 8px; }
   .bid-top { flex-direction: column; align-items: flex-start; }
   .split { grid-template-columns: 1fr; }
-  #fall .glbl span:first-child { left: 0 !important; transform: none; }
+  .glbl span:first-child { left: 0 !important; transform: none; }
+  .big-gauge .glbl { height: 30px; } .big-gauge .glbl span:nth-child(2) { top: 14px; }
   .finale { padding: 36px 22px; }
 }
 
