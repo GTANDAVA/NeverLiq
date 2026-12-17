@@ -298,7 +298,7 @@ function gauge(hf: bigint | undefined, big = false) {
   const labels = big && !inf
     ? `<div class="glbl"><span style="left:${pos(1)}%">1.00 liquidation</span><span style="left:${pos(1.1)}%">1.10 rescue</span><span style="left:${pos(1.25)}%">1.25 target</span></div>`
     : "";
-  return `<div class="gauge ${big ? "big-gauge" : ""}${inf ? " nodebt" : ""}"><span class="hfv ${cls}">${inf ? "No debt yet" : v.toFixed(3)}</span>
+  return `<div class="gauge ${big ? "big-gauge" : ""}${inf ? " nodebt" : ""}"><span class="hfv ${cls}">${inf ? "No loan yet" : v.toFixed(3)}</span>
     <div class="gbar">${inf ? "" : `<i style="left:${pos(v)}%"></i>`}</div>${labels}</div>`;
 }
 
