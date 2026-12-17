@@ -583,7 +583,7 @@ function poolPanel(s: State, p: LoanPool = loanPool()) {
 }
 
 /** The 4 steps to a protected loan, each done, current or still ahead. */
-function loanSteps(done: number, p: LoanPool) {
+function loanSteps(done: number, p: LoanPool, funds = true) {
   const c = LOAN[p];
   const steps = [
     ["Wallet", "Passkey (Face ID, fingerprint or PIN) or Varial (ex-Freighter)."],
@@ -592,7 +592,10 @@ function loanSteps(done: number, p: LoanPool) {
     [p === "C" ? "Open the loan" : "Deposit & borrow", p === "C" ? "Deposit XLM and mint xBTC in one step (health 1.40)." : `Deposit ${c.coll}, then borrow USDC (or Borrow to health 1.40).`],
   ];
   $("loansteps").innerHTML = steps
-    .map(([t, d], i) => `<li class="${i < done ? "done" : i === done ? "now" : ""}"><span class="n">${i < done ? "✓" : i + 1}</span><b>${t}</b><span>${d}</span></li>`)
+    .map(([t, d], i) => {
+      const ok = i < done && (funds || i !== 1);
+      return `<li class="${ok ? "done" : i === (funds ? done : 1) ? "now" : ""}"><span class="n">${ok ? "✓" : i + 1}</span><b>${t}</b><span>${d}</span></li>`;
+    })
     .join("");
 }
 
@@ -647,7 +650,7 @@ async function renderLoan(s: State) {
       ${p === "B" ? `<div class="stat"><small>CETES</small><b>${fmt(cetes)}</b></div>` : ""}
       <div class="stat"><small>${p === "C" ? "xBTC" : "USDC"}</small><b>${p === "C" ? fmt(xbtc, 6) : fmt(usdc)}</b></div>
     </div>
-    <div class="row"><button class="btn" id="fund">${c.fund}</button>${switchWallet()}</div>`;
+    <div class="row"><button class="btn${collBal > 0n ? "" : " primary"}" id="fund">${c.fund}</button>${switchWallet()}</div>`;
   wireChoice(wEl);
   $("fund").onclick = () =>
     p === "B"
@@ -686,11 +689,12 @@ async function renderLoan(s: State) {
   const cdp = p === "C" ? await read(shield, "cdp").catch(() => undefined) : undefined;
   if (draw !== loanDraw) return;
   const opened = p !== "C" || (cdp && Number(cdp.asset_lent) > 0);
-  loanSteps(debtUsd > 0 ? 4 : 3, p);
+  loanSteps(debtUsd > 0 ? 4 : 3, p, coll > 0 || collBal > 0n);
+  if (coll > 0) $("fund").classList.remove("primary");
   const debtText = p === "C" ? `${cdp ? fmt(cdp.asset_lent, 6) : "0"} xBTC` : `${fmt(debtUsd)} USDC`;
   const liq = penalty(p, s);
   const actions = opened
-    ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn${coll > 0 ? "" : " primary"}" id="bdep">Deposit</button></label>` +
+    ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn${coll > 0 || collBal === 0n ? "" : " primary"}" id="bdep">Deposit</button></label>` +
       // Only what can be done now: deposit, then borrow, then repay.
       (coll > 0 ? `<label class="field"><input id="bor" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to borrow" /><span>${c.debt}</span><button class="btn" id="bbor">Borrow</button></label>` : "") +
       (debtUsd > 0 ? `<label class="field"><input id="rep" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to repay" /><span>${c.debt}</span><button class="btn" id="brep">Repay</button></label>` : "") +
@@ -719,6 +723,16 @@ async function renderLoan(s: State) {
   const up = document.getElementById("upengine");
   if (up) up.onclick = () => act("Updating your protection", () => call(shield, "set_engine", { engine: NL.ENGINE }));
   const amount = (id: string) => BigInt(Math.round(Number(($(id) as HTMLInputElement).value) * ONE));
+  /** The amount typed, refused in plain words when the wallet does not hold it. */
+  const payable = async (id: "dep" | "rep") => {
+    const [token, name, digits] = id === "dep" ? [p === "B" ? NL.CETES : NL.XLM, c.coll, 2] : [p === "C" ? NL.XBTC : NL.USDC, c.debt, 6];
+    const want = amount(id);
+    if (want <= 0n) throw new Error("enter an amount first");
+    const held = await balance(token, me);
+    if (held >= want) return want;
+    if (id === "dep" && held === 0n) throw new Error(`you have no ${name} yet. Click "${c.fund}" above, then Deposit`);
+    throw new Error(`you have ${fmt(held, digits)} ${name}. Enter a smaller amount`);
+  };
 
   if (p === "C") {
     // xBTC to mint so that health = 1.40: collateral value x cf / 1.40 - current debt value, in BTC.
@@ -732,16 +746,16 @@ async function renderLoan(s: State) {
     if (!opened) {
       $("bopen").onclick = () =>
         act("Opening your xBTC loan", async () => {
-          const xlmIn = amount("dep");
+          const xlmIn = await payable("dep");
           const debt = await xbtcFor140(xlmIn);
           if (debt <= 0n) throw new Error("deposit more XLM");
           await call(shield, "open", { collateral: xlmIn, debt });
         });
       return;
     }
-    $("bdep").onclick = () => act("Depositing XLM", () => call(shield, "add_collateral", { amount: amount("dep") }));
+    $("bdep").onclick = () => act("Depositing XLM", async () => call(shield, "add_collateral", { amount: await payable("dep") }));
     $("bbor").onclick = () => act("Minting xBTC", () => call(shield, "borrow", { amount: amount("bor") }));
-    $("brep").onclick = () => act("Repaying xBTC", () => call(shield, "repay", { amount: amount("rep") }));
+    $("brep").onclick = () => act("Repaying xBTC", async () => call(shield, "repay", { amount: await payable("rep") }));
     $("b140").onclick = () =>
       act("Borrowing to health 1.40", async () => {
         const more = await xbtcFor140(0n);
@@ -755,10 +769,10 @@ async function renderLoan(s: State) {
     return call(shield, "borrow", { amount });
   };
   $("bdep").onclick = () =>
-    act(`Depositing ${c.coll}`, () => call(shield, "deposit_collateral", { amount: amount("dep") }));
+    act(`Depositing ${c.coll}`, async () => call(shield, "deposit_collateral", { amount: await payable("dep") }));
   if (!(coll > 0)) return;
   $("bbor").onclick = () => act("Borrowing USDC", () => borrowUsdc(amount("bor")));
-  if (debtUsd > 0) $("brep").onclick = () => act("Repaying", () => call(shield, "repay", { amount: amount("rep") }));
+  if (debtUsd > 0) $("brep").onclick = () => act("Repaying", async () => call(shield, "repay", { amount: await payable("rep") }));
   borrowTo = async (target) => {
     const cur = await health(shield);
     if (!cur || cur.collateral === 0n) throw new Error(`deposit ${c.coll} first`);
