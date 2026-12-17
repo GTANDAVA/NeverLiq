@@ -26,7 +26,7 @@ Elif borrows dollars against her XLM and goes to sleep. XLM falls. When her loan
 liquidate it and take part of her collateral at a discount. On the settings of Blend's main pool, that discount is about **14 %**.
 
 - **It happens.** Between December 2023 and December 2026, XLM lost 24 % or more within 24 hours **five times** (Binance XLM/USDT, hourly prices), the worst being 58 % on 10 October 2025.
-- **It matters.** On 14 December 2026, Blend v2 held $55 M, with $13.7 M borrowed ([DefiLlama](https://defillama.com/protocol/blend-pools-v2)).
+- **It matters.** On 17 December 2026, Blend v2 held $101 M, with $12 M borrowed ([DefiLlama](https://defillama.com/protocol/blend-pools-v2)).
 - **An alert is not enough.** It wakes you up. It does not repay your debt at 3 am.
 
 ## How it works
