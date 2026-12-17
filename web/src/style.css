@@ -348,3 +348,26 @@ td.cost small { font-weight: 400; white-space: normal; }
 .facts dt { color: var(--muted); flex: none; } .facts dd { margin: 0; text-align: right; font-weight: 600; }
 .example { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; color: var(--muted); font-size: 13px; } .example:empty { display: none; }
 .example b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.gauge.nodebt .hfv { font-size: 15px; letter-spacing: 0; color: var(--muted); } .gauge.nodebt .gbar { display: none; }
+
+/* ------------------------------------------------------------ phones */
+@media (max-width: 600px) {
+  .top { position: static; }
+  .steps.track { gap: 8px; }
+  .steps.track li { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 4px 12px; padding: 10px 14px; }
+  .steps.track li > span:last-child { display: none; }
+  .steps.track li.now > span:last-child { display: block; grid-column: 2; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .poolinfo { padding: 14px; }
+  .actions, .field { width: 100%; } .actions > .btn { width: 100%; padding: 12px 15px; }
+  .field input { flex: 1; min-width: 0; width: auto; font-size: 16px; }
+  .actions .field .btn { min-width: 104px; padding: 10px 15px; }
+  table { min-width: 0; } table, tbody, tr, td { display: block; } tr:has(> th) { display: none; }
+  tr { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  td { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 6px 0; border: 0; text-align: right; }
+  td::before { content: attr(data-col); color: var(--muted); font-size: 12.5px; text-align: left; flex: none; margin-right: auto; }
+  td:first-child { text-align: left; justify-content: flex-start; } td:first-child::before, td[data-col=""]::before, td:empty { display: none; }
+  td.act, #markets .go { position: static; box-shadow: none; background: none; } td.act .btn, #markets .go .btn { width: 100%; }
+  #vault, #pledges, #market { display: grid; gap: 12px; } #vault > *, #pledges > *, #market > * { min-width: 0; margin: 0; }
+  .toast { width: max-content; }
+}

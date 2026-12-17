@@ -295,16 +295,17 @@ function gauge(hf: bigint | undefined, big = false) {
   const v = inf ? Infinity : Number(hf) / ONE;
   const pos = (x: number) => Math.max(0, Math.min(100, ((x - 0.95) / 0.6) * 100));
   const cls = v >= SAFE ? "s-safe" : v >= 1.1 ? "s-watch" : "s-danger";
-  const labels = big
+  const labels = big && !inf
     ? `<div class="glbl"><span style="left:${pos(1)}%">1.00 liquidation</span><span style="left:${pos(1.1)}%">1.10 rescue</span><span style="left:${pos(1.25)}%">1.25 target</span></div>`
     : "";
-  return `<div class="gauge ${big ? "big-gauge" : ""}"><span class="hfv ${cls}">${inf ? "∞" : v.toFixed(3)}</span>
-    <div class="gbar"><i style="left:${inf ? 100 : pos(v)}%"></i></div>${labels}</div>`;
+  return `<div class="gauge ${big ? "big-gauge" : ""}${inf ? " nodebt" : ""}"><span class="hfv ${cls}">${inf ? "No debt yet" : v.toFixed(3)}</span>
+    <div class="gbar">${inf ? "" : `<i style="left:${pos(v)}%"></i>`}</div>${labels}</div>`;
 }
 
 function status(l: Loan, trigger: number) {
   if (!l.h) return `<span class="pill s-watch">no price</span>`;
   const v = Number(l.h.hf) / ONE;
+  if (BigInt(l.h.liability) === 0n) return "";
   if (l.auction) return `<span class="pill s-danger">auction open</span>`;
   if (v < trigger) return `<span class="pill s-danger">at risk</span>`;
   if (v < SAFE) return `<span class="pill s-watch">watch</span>`;
@@ -689,10 +690,11 @@ async function renderLoan(s: State) {
   const debtText = p === "C" ? `${cdp ? fmt(cdp.asset_lent, 6) : "0"} xBTC` : `${fmt(debtUsd)} USDC`;
   const liq = penalty(p, s);
   const actions = opened
-    ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn" id="bdep">Deposit</button></label>
-       <label class="field"><input id="bor" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to borrow" /><span>${c.debt}</span><button class="btn" id="bbor">Borrow</button></label>
-       <label class="field"><input id="rep" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to repay" /><span>${c.debt}</span><button class="btn" id="brep">Repay</button></label>
-       <button class="btn primary" id="b140">Borrow to health 1.40</button>`
+    ? `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="${c.coll} to deposit" /><span>${c.coll}</span><button class="btn${coll > 0 ? "" : " primary"}" id="bdep">Deposit</button></label>` +
+      // Only what can be done now: deposit, then borrow, then repay.
+      (coll > 0 ? `<label class="field"><input id="bor" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to borrow" /><span>${c.debt}</span><button class="btn" id="bbor">Borrow</button></label>` : "") +
+      (debtUsd > 0 ? `<label class="field"><input id="rep" type="number" placeholder="0" min="0" step="any" aria-label="${c.debt} to repay" /><span>${c.debt}</span><button class="btn" id="brep">Repay</button></label>` : "") +
+      (coll > 0 ? `<button class="btn primary" id="b140">Borrow to health 1.40</button>` : "")
     : `<label class="field"><input id="dep" type="number" value="${c.fundAmount}" min="1" aria-label="XLM to deposit" /><span>XLM</span></label>
        <button class="btn primary" id="bopen">Deposit and mint xBTC to health 1.40</button>`;
   el.innerHTML = `
@@ -754,8 +756,9 @@ async function renderLoan(s: State) {
   };
   $("bdep").onclick = () =>
     act(`Depositing ${c.coll}`, () => call(shield, "deposit_collateral", { amount: amount("dep") }));
+  if (!(coll > 0)) return;
   $("bbor").onclick = () => act("Borrowing USDC", () => borrowUsdc(amount("bor")));
-  $("brep").onclick = () => act("Repaying", () => call(shield, "repay", { amount: amount("rep") }));
+  if (debtUsd > 0) $("brep").onclick = () => act("Repaying", () => call(shield, "repay", { amount: amount("rep") }));
   borrowTo = async (target) => {
     const cur = await health(shield);
     if (!cur || cur.collateral === 0n) throw new Error(`deposit ${c.coll} first`);
@@ -1099,3 +1102,17 @@ setupDemo();
 await recallWallet();
 refresh();
 setInterval(() => !busy && refresh(), 10_000);
+
+// Phones show each table row as a card: every cell needs the name of its column.
+new MutationObserver(() => {
+  for (const table of document.querySelectorAll("main table")) {
+    const names = [...table.querySelectorAll("th")].map((th) => th.firstChild?.textContent?.trim() ?? "");
+    for (const tr of table.querySelectorAll("tr")) {
+      let i = 0;
+      for (const td of tr.querySelectorAll("td")) {
+        td.dataset.col = td.colSpan > 1 ? "" : (names[i] ?? "");
+        i += td.colSpan;
+      }
+    }
+  }
+}).observe(document.querySelector("main")!, { childList: true, subtree: true });
