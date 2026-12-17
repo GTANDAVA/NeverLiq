@@ -16,6 +16,7 @@ Stellar testnet · Build Your Bridge hackathon, track **DeFi & Savings** · Ecos
 3. Under **Sleep test**, press **Simulate a price drop**. XLM falls by 24 %, on-chain. Keep the page open and touch nothing.
 4. In one or two minutes your loan is rescued: health back to 1.25, with the link to the transaction.
 5. Other side of the market: **Become a rescuer**, and save someone's loan for a reward.
+6. Or earn while you sleep: on the same page, take the free test USDC, then **Lock in the Vault** (shared pot, steps in at 2 %) or **Lock a pledge** (your own Trustless Work escrow, from 1 %).
 
 Everything runs on testnet with test tokens, and you need no key of ours.
 
